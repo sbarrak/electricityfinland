@@ -64,7 +64,11 @@ enum WeatherAPI {
             .init(name: "wind_speed_unit", value: "ms"), .init(name: "timeformat", value: "unixtime"),
             .init(name: "timezone", value: "GMT"), .init(name: "past_days", value: "2"), .init(name: "forecast_days", value: "8"),
         ]
-        let h = (try await json(c.url!))["hourly"] as? [String: Any] ?? [:]
+        return try parseHourly(try await json(c.url!))
+    }
+
+    static func parseHourly(_ j: [String: Any]) throws -> [Date: WeatherHour] {
+        let h = j["hourly"] as? [String: Any] ?? [:]
         let time = h["time"] as? [Double] ?? (h["time"] as? [Int])?.map(Double.init) ?? []
         func col(_ k: String) -> [Double?] { (h[k] as? [Any] ?? []).map { ($0 as? NSNumber)?.doubleValue } }
         let code = col("weather_code"), temp = col("temperature_2m"), wind = col("wind_speed_10m"), day = col("is_day")
@@ -74,6 +78,19 @@ enum WeatherAPI {
             out[Date(timeIntervalSince1970: t)] = WeatherHour(code: Int(cd), temp: tp, wind: w, isDay: (day[i] ?? 1) > 0)
         }
         return out
+    }
+
+    /// Older hours from the Open-Meteo archive.
+    static func fetchArchive(_ p: Place, from: Date, to: Date) async throws -> [Date: WeatherHour] {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "GMT")
+        var c = URLComponents(string: "https://archive-api.open-meteo.com/v1/archive")!
+        c.queryItems = [
+            .init(name: "latitude", value: String(p.lat)), .init(name: "longitude", value: String(p.lon)),
+            .init(name: "hourly", value: "weather_code,temperature_2m,wind_speed_10m,is_day"),
+            .init(name: "wind_speed_unit", value: "ms"), .init(name: "timeformat", value: "unixtime"), .init(name: "timezone", value: "GMT"),
+            .init(name: "start_date", value: f.string(from: from)), .init(name: "end_date", value: f.string(from: to)),
+        ]
+        return try parseHourly(try await json(c.url!))
     }
 
     /// Finnish wind power forecast, MW per hour (nordpool-predict-fi).
