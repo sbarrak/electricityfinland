@@ -130,16 +130,15 @@ final class PriceStore: ObservableObject {
         return points.filter { $0.date >= start && $0.date < end }
     }
 
-    /// Cheapest window of `hours` hours starting now or later, over published and forecast prices.
-    func cheapestWindow(hours: Int) -> (start: Date, avg: Double)? {
-        let n = max(1, Int(Double(hours) * 3600 / stepSeconds))
+    /// Average price of every window of `hours` hours that starts now or later (published and estimated prices).
+    func windows(hours: Double) -> [(start: Date, avg: Double)] {
+        let n = max(1, Int((hours * 3600 / stepSeconds).rounded(.up)))
         let future = points.filter { $0.date >= Date().addingTimeInterval(-stepSeconds) }
-        guard future.count >= n else { return nil }
-        var best: (Date, Double)?
-        for i in 0...(future.count - n) {
-            let avg = future[i..<(i + n)].map(price).reduce(0, +) / Double(n)
-            if best == nil || avg < best!.1 { best = (future[i].date, avg) }
-        }
-        return best.map { ($0.0, $0.1) }
+        guard future.count >= n else { return [] }
+        return (0...(future.count - n)).map { i in (future[i].date, future[i..<(i + n)].map(price).reduce(0, +) / Double(n)) }
+    }
+
+    func cheapestWindow(hours: Int) -> (start: Date, avg: Double)? {
+        windows(hours: Double(hours)).min { $0.avg < $1.avg }
     }
 }

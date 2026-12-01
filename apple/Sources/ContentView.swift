@@ -48,6 +48,10 @@ struct NowView: View {
                     stats(title: "Today", points: store.day(0))
                     stats(title: "Tomorrow", points: store.day(1))
                     weatherCard
+                    NavigationLink { CostCalculatorView() } label: {
+                        HStack { Label("What would it cost?", systemImage: "washer"); Spacer(); Image(systemName: "chevron.right") }
+                            .padding().background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+                    }.buttonStyle(.plain)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Cheapest windows ahead").font(.headline)
                         ForEach([1, 3, 6], id: \.self) { h in
@@ -144,6 +148,10 @@ struct ChartView: View {
         while t <= b { out.append(t); t = t.addingTimeInterval(3600) }
         return out
     }
+    var selectedPoint: PricePoint? {
+        guard let t = selected else { return nil }
+        return shown.min(by: { abs($0.date.timeIntervalSince(t)) < abs($1.date.timeIntervalSince(t)) })
+    }
     var readout: String {
         let t = selected ?? Date()
         guard let p = shown.min(by: { abs($0.date.timeIntervalSince(t)) < abs($1.date.timeIntervalSince(t)) }) else { return " " }
@@ -160,6 +168,7 @@ struct ChartView: View {
                     Text("Today").tag(0); Text("+ Tomorrow").tag(1); Text("Week").tag(2)
                 }.pickerStyle(.segmented).padding(.horizontal)
                 Text(readout).font(.footnote).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+                if let p = selectedPoint { BreakdownView(point: p).padding(.horizontal) }
                 Chart {
                     ForEach(shown) { p in
                         let v = store.price(p)
@@ -305,5 +314,68 @@ struct PlacePicker: View {
             results = (try? await WeatherAPI.search(query)) ?? []
             failed = results.isEmpty
         }
+    }
+}
+
+/// Price breakdown of one point: spot, VAT, margin, transfer, tax (c/kWh incl. VAT unless VAT is off).
+struct BreakdownView: View {
+    @EnvironmentObject var store: PriceStore
+    let point: PricePoint
+    var body: some View {
+        let s = store.settings, p = s.parts(point.date, spot: point.spot), f = s.includeVAT ? 1 : 1 / p.k
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(dayTime(point.date)) · \(fmt(store.price(point))) c/kWh" + (point.isForecast ? " (estimate)" : "")).font(.subheadline.bold())
+            row("Spot price", p.spotEx)
+            if s.includeVAT { row("VAT \(String(format: "%g", s.vat)) % on spot", p.vatOnSpot) }
+            if s.totalCost {
+                row("Margin", p.margin * f); if p.other != 0 { row("Other", p.other * f) }
+                row(p.night ? "Transfer (night)" : "Transfer (day)", p.transferFee * f)
+                row("Electricity tax", p.tax * f)
+            }
+        }
+        .font(.footnote).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+    }
+    func row(_ n: String, _ v: Double) -> some View { HStack { Text(n); Spacer(); Text(fmt(v)) } }
+}
+
+struct CostCalculatorView: View {
+    @EnvironmentObject var store: PriceStore
+    @State private var kwh = 1.5
+    @State private var hours = 2.0
+    private let presets: [(String, Double, Double)] = [
+        ("Sauna", 8, 1.5), ("Dishwasher", 1.2, 2.5), ("Washing machine", 1, 2), ("Car charging", 30, 5), ("Dryer", 3, 2),
+    ]
+    private func eur(_ avg: Double) -> String { String(format: "%.2f €", avg * kwh / 100) }
+
+    var body: some View {
+        let ws = store.windows(hours: hours)
+        Form {
+            Section("Device") {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack { ForEach(presets, id: \.0) { p in Button(p.0) { kwh = p.1; hours = p.2 }.buttonStyle(.bordered) } }
+                }
+                HStack { Text("Energy (kWh)"); Spacer(); TextField("", value: $kwh, format: .number).multilineTextAlignment(.trailing).frame(maxWidth: 90) }
+                HStack { Text("Run time (h)"); Spacer(); TextField("", value: $hours, format: .number).multilineTextAlignment(.trailing).frame(maxWidth: 90) }
+            }
+            if let now = ws.first, let cheap = ws.min(by: { $0.avg < $1.avg }), let dear = ws.max(by: { $0.avg < $1.avg }) {
+                Section("Cost of starting") {
+                    line("Now", now.start, now.avg)
+                    line("Cheapest start", cheap.start, cheap.avg)
+                    line("Most expensive start", dear.start, dear.avg)
+                }
+                Section {
+                    Text("Waiting for the cheapest start saves \(String(format: "%.2f €", (now.avg - cheap.avg) * kwh / 100)) compared with starting now.")
+                    Text("Uses the price basis in Settings and the published and estimated prices ahead.").font(.footnote).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Not enough prices ahead for this run time.").foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("What would it cost?")
+    }
+    func line(_ n: String, _ d: Date, _ avg: Double) -> some View {
+        HStack { VStack(alignment: .leading) { Text(n); Text(dayTime(d)).font(.caption).foregroundStyle(.secondary) }
+            Spacer(); VStack(alignment: .trailing) { Text(eur(avg)).bold(); Text("\(fmt(avg)) c/kWh").font(.caption).foregroundStyle(.secondary) } }
     }
 }
