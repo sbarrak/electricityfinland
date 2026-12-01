@@ -786,16 +786,22 @@ function readout(items) {
   const nowMs = Date.now();
   if (!items) items = pointsAt(chart, nowMs);
   const pr = items.find(i => i.dataset.kind === 'price');
-  if (!items.length || !pr) { el.innerHTML = '<div><span class="hint">Move over the bars, or drag a finger along them, to read a price.</span></div><div></div>'; return; }
+  if (!items.length || !pr) { el.innerHTML = '<div><span class="hint">Move over the bars, or drag a finger along them, to read a price.</span></div><div></div><div></div>'; el.title = ''; return; }
   const t = pr.raw.x, end = t + Math.max(bucket, 900) * 1000, isNow = t <= nowMs && nowMs < end, c = limitColor(pr.raw);
   const kind = pr.dataset.borderDash ? 'estimate' : t > nowMs ? 'fixed' : 'published';
-  let h = `<div><b>${isNow ? 'Now · ' : ''}${dayFmt(t)} ${hm(t)}–${hm(end)}</b><span class="rp${c === limCol.hi ? ' hi' : c === limCol.lo ? ' lo' : ''}">${c === limCol.hi ? '▲ ' : c === limCol.lo ? '▼ ' : ''}${fmt(pr.raw.y)} c/kWh</span>` +
-    `<span>${kind}${bucket > 900 ? ', average' : ''}${pr.raw.hi > pr.raw.lo ? ` · ${fmt(pr.raw.lo)} – ${fmt(pr.raw.hi)}` : ''}</span></div><div>`;  // two fixed lines: the box never changes its height
+  // three fixed lines (time, price, weather) sized for a phone: the box never changes its height; only the weather words at the end
+  // of line 3 can be cut off (with …) on the narrowest screens, the title of the box then has the whole text
+  const d = new Date(t), day = `${WD[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear()}`;
+  let h = `<div><b>${isNow ? 'Now · ' : ''}${day} ${hm(t)}–${hm(end)}</b><span>${kind}</span></div>` +
+    `<div><span class="rp${c === limCol.hi ? ' hi' : c === limCol.lo ? ' lo' : ''}">${c === limCol.hi ? '▲ ' : c === limCol.lo ? '▼ ' : ''}${fmt(pr.raw.y)} c/kWh</span>` +
+    `<span>${bucket > 900 ? 'avg' : ''}${pr.raw.hi > pr.raw.lo ? ` · ${fmt(pr.raw.lo)}–${fmt(pr.raw.hi)}` : ''}</span></div><div>`;
   const wd = items.find(i => i.dataset.kind === 'wind'), tp = items.find(i => i.dataset.kind === 'temp');
+  const w = showWx() ? WX.summarize(WX.between(D.wx, t / 1000, end / 1000), bucket >= 86400) : null;
+  const near = [tp && `${tp.raw.y.toFixed(1)} °C`, w && `${Math.round(w.ms)} m/s`].filter(Boolean).join(' · ');
+  if (near) h += `<span>${near}</span>`;
   if (wd) h += `<span>wind ${Math.round(wd.raw.y).toLocaleString('en-GB')} MW</span>`;
-  if (tp) h += `<span>${tp.raw.y.toFixed(1)} °C</span>`;
-  if (showWx()) { const w = WX.summarize(WX.between(D.wx, t / 1000, end / 1000), bucket >= 86400); if (w) h += `<span>${WX.describe(w)} · ${Math.round(w.ms)} m/s</span>`; }
-  el.innerHTML = h + '</div>';
+  if (w) h += `<span class="wxd">${WX.describe(w).replace(/^(Clear|Partly cloudy|Mostly cloudy|Cloudy), (?=.)/, '')}</span>`;  // rain or snow says more than the clouds
+  el.innerHTML = h + '</div>'; el.title = [...el.children].map(x => [...x.children].map(c => c.textContent).join('  ')).filter(Boolean).join('\n');
 }
 
 // a cell or day coloured by how far it is past a limit (the heatmap and the calendar)
@@ -969,7 +975,7 @@ function build() {
           : { display: tab !== 'compare' && (cons || windOn), position: 'right', min: cons ? undefined : 0, grid: { display: false }, ticks,
             title: { display: !small, text: cons ? 'c/kWh' : 'MW', color: ticks.color } },
         y2: { display: showTemp(), position: 'right', grid: { display: false }, ticks: { color: c => c.tick?.value <= 0 ? TEMP.cold : TEMP.warm, callback: v => v < tempLo - 1e-9 ? '' : +v.toFixed(1) + '°' },  // no labels in the wind panel
-          title: { display: !small, text: '°C', color: TEMP.warm } },  // tick labels: blue at or below 0 °C, red above
+          title: { display: !small, text: '°C', color: css('--fg') } },  // tick labels: blue at or below 0 °C, red above; the title in the text colour
       },
       plugins: {
         legend: { labels: { color: css('--fg'), boxWidth: 12, font: { size: small ? 10 : 12 } } },
