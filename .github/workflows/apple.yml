@@ -1,0 +1,56 @@
+# Builds and tests the iOS / macOS app (apple/) on a macOS runner and keeps the compiled apps.
+# Every run uploads the apps as workflow artifacts; a tag like apple-v1.0.0 also publishes them in a GitHub Release.
+# The builds are unsigned: the Mac app opens after right-click > Open, the iOS app runs in the Simulator.
+# An iPhone build needs an Apple Developer signing certificate (see apple/README.md).
+name: Apple app
+on:
+  push:
+    branches: [main]
+    paths: ['apple/**', '.github/workflows/apple.yml']
+    tags: ['apple-v*']
+  pull_request:
+    paths: ['apple/**', '.github/workflows/apple.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        working-directory: apple
+        run: xcodegen
+      - name: Test (macOS)
+        working-directory: apple
+        run: |
+          xcodebuild test -project ElectricityFinland.xcodeproj -scheme ElectricityFinland \
+            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO | tee test.log | tail -40
+      - name: Build the Mac app
+        working-directory: apple
+        run: |
+          xcodebuild build -project ElectricityFinland.xcodeproj -scheme ElectricityFinland \
+            -destination 'platform=macOS' -configuration Release -derivedDataPath build/mac CODE_SIGNING_ALLOWED=NO
+          ditto -c -k --keepParent "build/mac/Build/Products/Release/Electricity Finland.app" ElectricityFinland-macOS.zip
+      - name: Build the iOS app (Simulator)
+        working-directory: apple
+        run: |
+          xcodebuild build -project ElectricityFinland.xcodeproj -scheme ElectricityFinland \
+            -destination 'generic/platform=iOS Simulator' -configuration Release -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO
+          ditto -c -k --keepParent "build/ios/Build/Products/Release-iphonesimulator/Electricity Finland.app" ElectricityFinland-iOS-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ElectricityFinland-apps
+          path: |
+            apple/ElectricityFinland-macOS.zip
+            apple/ElectricityFinland-iOS-Simulator.zip
+      - name: Publish a GitHub Release (apple-v* tags)
+        if: startsWith(github.ref, 'refs/tags/apple-v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" --title "Apple app ${{ github.ref_name }}" \
+            --notes "Unsigned builds. Mac: unzip, right-click the app, Open. iOS: runs in the Xcode Simulator." \
+            apple/ElectricityFinland-macOS.zip apple/ElectricityFinland-iOS-Simulator.zip

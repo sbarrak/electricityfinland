@@ -19,3 +19,9 @@ Pick *My Mac*, an iPhone simulator, or your iPhone and press Run. For a real iPh
 set `DEVELOPMENT_TEAM` in `project.yml`. Tests: `xcodebuild test -scheme ElectricityFinland -destination 'platform=macOS'`.
 
 Not yet in the app (present in the web app): consumption import, WhatsApp/email messages, price breakdown.
+
+## Compiled apps
+The **Apple app** workflow (`.github/workflows/apple.yml`) tests and builds the app on GitHub's macOS runners.
+- Every push / pull request that touches `apple/`: the Mac app and the iOS Simulator app are in the run's **Artifacts**.
+- Push a tag such as `apple-v1.0.0` to publish them in a GitHub Release.
+- The builds are **unsigned**. Mac: unzip, right-click the app, **Open**. iOS: runs in the Xcode Simulator only. An app for a real iPhone, TestFlight or the App Store must be signed with your Apple Developer certificate; that needs your team id and signing secrets added to the repository, which I have not set up.
