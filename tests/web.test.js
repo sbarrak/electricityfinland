@@ -55,6 +55,11 @@ test('readout boxes are three fixed lines', () => {
   assert.match(app, /<\/span><\/div>` \+\n\s+`<div><span class="rp/); assert.match(app, /<\/div><div>`;/);
 });
 
+test('readout text is in the text colour, not grey', () => {
+  assert.match(web('style.css'), /\.readout span:not\(\.rp\):not\(\.hint\)\{color:var\(--fg\)\}/);
+  assert.match(web('layout.css'), /\.readout \.tag\{[^}]*color:var\(--fg\)/);
+});
+
 test('temperature labels and zero line stay inside the price panel', () => {
   const app = web('app.js');
   assert.match(app, /v < tempLo - 1e-9 \? ''/); assert.match(app, /py < y\.bottom\) \{ g\.setLineDash\(\[2, 4\]\); g\.strokeStyle = TEMP\.cold/);
@@ -83,7 +88,7 @@ test('temperature gradient never gets a NaN colour stop (Safari: "The provided v
 
 test('changed page files have a new cache-busting version', () => {
   const h = web('index.html');
-  assert.match(h, /costs\.js\?v=14/); assert.match(h, /app\.js\?v=31/); assert.match(h, /home\.js\?v=3/); assert.match(h, /style\.css\?v=21/);
+  assert.match(h, /costs\.js\?v=14/); assert.match(h, /app\.js\?v=31/); assert.match(h, /home\.js\?v=3/); assert.match(h, /style\.css\?v=22/); assert.match(h, /layout\.css\?v=3/);
 });
 
 test('no built-in 14:00 message: 14:25 is a removable default, tomorrow is fetched from 14:20', () => {

@@ -240,7 +240,7 @@ body[data-layout="studio"] .c1{background:var(--fixed)}body[data-layout="studio"
 .keys i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .keys .k-past{background:var(--user-price,var(--price-line))}.keys .k-fix{background:var(--fixed)}.keys .k-est{background:var(--est)}.keys .k-hi{background:var(--hi)}.keys .k-lo{background:var(--lo)}
 .keys .k-band{background:color-mix(in srgb,var(--lo) 22%,transparent);outline:1px solid color-mix(in srgb,var(--lo) 50%,transparent)}
-.readout .tag{font-size:.72rem}
+.readout .tag{font-size:.72rem;color:var(--fg)}
 .readout .rp{font-family:var(--font-num)}
 .hint.empty{padding:40px 0;text-align:center}
 .helper{margin:0}
