@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git checkout -b *)",
+      "Bash(git fetch *)",
+      "Bash(git push -u origin claude/*)",
+      "Bash(git push origin claude/*)",
+      "Bash(gh api repos/sbarrak/electricityfinland/pulls -f *)",
+      "Bash(gh api repos/sbarrak/electricityfinland/pulls/*)"
+    ],
+    "ask": [
+      "Bash(gh api -X PUT repos/sbarrak/electricityfinland/pulls/*/merge*)",
+      "Bash(gh api --method PUT repos/sbarrak/electricityfinland/pulls/*/merge*)",
+      "Bash(gh api *pulls/*/merge*)",
+      "Bash(gh api *auto_merge*)",
+      "Bash(git push *main*)",
+      "Bash(git push *HEAD:main*)"
+    ]
+  }
+}
