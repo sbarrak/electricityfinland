@@ -25,7 +25,9 @@ jobs:
         run: xcodegen
       - name: Test (macOS)
         working-directory: apple
+        shell: bash
         run: |
+          set -o pipefail
           xcodebuild test -project ElectricityFinland.xcodeproj -scheme ElectricityFinland \
             -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO | tee test.log | tail -40
       - name: Build the Mac app
@@ -33,13 +35,13 @@ jobs:
         run: |
           xcodebuild build -project ElectricityFinland.xcodeproj -scheme ElectricityFinland \
             -destination 'platform=macOS' -configuration Release -derivedDataPath build/mac CODE_SIGNING_ALLOWED=NO
-          ditto -c -k --keepParent "build/mac/Build/Products/Release/Electricity Finland.app" ElectricityFinland-macOS.zip
+          ditto -c -k --keepParent "build/mac/Build/Products/Release/ElectricityFinland.app" ElectricityFinland-macOS.zip
       - name: Build the iOS app (Simulator)
         working-directory: apple
         run: |
           xcodebuild build -project ElectricityFinland.xcodeproj -scheme ElectricityFinland \
             -destination 'generic/platform=iOS Simulator' -configuration Release -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO
-          ditto -c -k --keepParent "build/ios/Build/Products/Release-iphonesimulator/Electricity Finland.app" ElectricityFinland-iOS-Simulator.zip
+          ditto -c -k --keepParent "build/ios/Build/Products/Release-iphonesimulator/ElectricityFinland.app" ElectricityFinland-iOS-Simulator.zip
       - uses: actions/upload-artifact@v4
         with:
           name: ElectricityFinland-apps
