@@ -968,8 +968,8 @@ function build() {
           title: { display: !small, text: 'wind MW', color: ticks.color } }
           : { display: tab !== 'compare' && (cons || windOn), position: 'right', min: cons ? undefined : 0, grid: { display: false }, ticks,
             title: { display: !small, text: cons ? 'c/kWh' : 'MW', color: ticks.color } },
-        y2: { display: showTemp(), position: 'right', grid: { display: false }, ticks: { color: TEMP.warm, callback: v => v < tempLo - 1e-9 ? '' : +v.toFixed(1) + '°' },  // no labels in the wind panel
-          title: { display: !small, text: '°C', color: TEMP.warm } },
+        y2: { display: showTemp(), position: 'right', grid: { display: false }, ticks: { color: c => c.tick?.value <= 0 ? TEMP.cold : TEMP.warm, callback: v => v < tempLo - 1e-9 ? '' : +v.toFixed(1) + '°' },  // no labels in the wind panel
+          title: { display: !small, text: '°C', color: TEMP.warm } },  // tick labels: blue at or below 0 °C, red above
       },
       plugins: {
         legend: { labels: { color: css('--fg'), boxWidth: 12, font: { size: small ? 10 : 12 } } },
