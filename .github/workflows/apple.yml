@@ -13,6 +13,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: macos-15
@@ -29,7 +32,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test -project ElectricityFinland.xcodeproj -scheme ElectricityFinland \
-            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO | tee test.log | tail -40
+            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E 'error:|Test Case .* (passed|failed)|TEST (SUCCEEDED|FAILED)|Executed' | sed 's#^.*/apple/##' | head -150
       - name: Build the Mac app
         working-directory: apple
         run: |

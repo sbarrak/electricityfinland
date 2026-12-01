@@ -16,6 +16,8 @@ targets:
     type: application
     supportedDestinations: [iOS, macOS]
     sources: [Sources]
+    dependencies:
+      - target: ElectricityFinlandWidget
     info:
       path: Info.plist
       properties:
@@ -29,6 +31,25 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: fi.electricityfinland.app
         GENERATE_INFOPLIST_FILE: NO
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+  ElectricityFinlandWidget:
+    type: app-extension
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - Widget
+      - path: Sources/Pricing.swift
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Electricity price
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fi.electricityfinland.app.widget
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
         ENABLE_APP_SANDBOX: YES
         ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
   ElectricityFinlandTests:

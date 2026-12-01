@@ -14,6 +14,26 @@ struct CostSettings: Codable, Equatable {
     var lowLimit = 2.0
     var includeVAT = true
     var totalCost = true   // false = spot only
+    var monthlyProvider = 0.0   // EUR / month
+    var monthlyTransfer = 0.0   // EUR / month
+    var monthlyKwh = 0.0        // kWh / month, to spread the monthly fees over
+    var spreadMonthly = false   // add the monthly fees to the price per kWh
+
+    init() {}
+    init(from decoder: Decoder) throws {   // older saved settings lack the newer keys
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func get<T: Decodable>(_ k: CodingKeys, _ kp: WritableKeyPath<CostSettings, T>, _ s: inout CostSettings) {
+            if let x = try? c.decodeIfPresent(T.self, forKey: k) { s[keyPath: kp] = x }
+        }
+        var s = CostSettings()
+        get(.vat, \.vat, &s); get(.margin, \.margin, &s); get(.transferDay, \.transferDay, &s)
+        get(.transferNight, \.transferNight, &s); get(.nightStart, \.nightStart, &s); get(.nightEnd, \.nightEnd, &s)
+        get(.tax, \.tax, &s); get(.other, \.other, &s); get(.highLimit, \.highLimit, &s); get(.lowLimit, \.lowLimit, &s)
+        get(.includeVAT, \.includeVAT, &s); get(.totalCost, \.totalCost, &s)
+        get(.monthlyProvider, \.monthlyProvider, &s); get(.monthlyTransfer, \.monthlyTransfer, &s)
+        get(.monthlyKwh, \.monthlyKwh, &s); get(.spreadMonthly, \.spreadMonthly, &s)
+        self = s
+    }
 }
 
 enum Finland {
@@ -25,8 +45,10 @@ enum Finland {
 struct PriceParts {
     var spotEx: Double, vatOnSpot: Double, margin: Double, other: Double
     var transferFee: Double, tax: Double, night: Bool, k: Double
+    var monthly = 0.0        // monthly fees per kWh (when spread over the use)
+    var monthlyTransfer = 0.0   // the transfer part of `monthly`
     var spotIn: Double { spotEx + vatOnSpot }
-    var total: Double { spotIn + margin + other + transferFee + tax }
+    var total: Double { spotIn + margin + other + transferFee + tax + monthly }
 }
 
 extension CostSettings {
@@ -39,8 +61,10 @@ extension CostSettings {
     func parts(_ d: Date, spot: Double) -> PriceParts {
         let k = 1 + vat / 100, night = isNight(d)
         let spotIn = spot > 0 ? spot * k : spot  // no VAT on negative prices
+        let per = spreadMonthly && monthlyKwh > 0 ? 100 / monthlyKwh : 0
         return PriceParts(spotEx: spot, vatOnSpot: spotIn - spot, margin: margin, other: other,
-                          transferFee: night ? transferNight : transferDay, tax: tax, night: night, k: k)
+                          transferFee: night ? transferNight : transferDay, tax: tax, night: night, k: k,
+                          monthly: (monthlyProvider + monthlyTransfer) * per, monthlyTransfer: monthlyTransfer * per)
     }
 
     /// The price shown in the app, c/kWh, per the chosen basis.
