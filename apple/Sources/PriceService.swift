@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import WidgetKit
 
 struct PricePoint: Identifiable, Hashable {
     let date: Date
@@ -45,7 +46,13 @@ final class PriceStore: ObservableObject {
         }
     }
     @Published var settings: CostSettings {
-        didSet { if let d = try? JSONEncoder().encode(settings) { UserDefaults.standard.set(d, forKey: "settings") } }
+        didSet {
+            if let d = try? JSONEncoder().encode(settings) {
+                UserDefaults.standard.set(d, forKey: "settings")
+                UserDefaults(suiteName: "group.fi.electricityfinland")?.set(d, forKey: "settings")   // for the widget (needs the App Groups capability)
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
     }
     var fingridKey: String {
         get { UserDefaults.standard.string(forKey: "fingridKey") ?? "" }
@@ -89,10 +96,10 @@ final class PriceStore: ObservableObject {
     }
 
     /// Add rows from any source (public feeds or the self-hosted server). Estimates after the last published price only.
-    func merge(actual: [Int: Double] = [:], forecast: [Int: Double] = [:], wind: [Int: Double] = [:], windActual: [Int: Double] = [:]) {
+    func merge(actual: [Int: Double] = [:], forecast: [Int: Double] = [:], wind: [Int: Double] = [:], windActual: [Int: Double] = [:], allForecast: Bool = false) {
         snap.actual.merge(actual) { $1 }
         let last = snap.actual.keys.max() ?? 0
-        for (t, v) in forecast where t > last { snap.forecast[t] = v }
+        for (t, v) in forecast where allForecast || t > last { snap.forecast[t] = v }
         snap.wind.merge(wind) { $1 }
         snap.windActual.merge(windActual) { $1 }
         prune()

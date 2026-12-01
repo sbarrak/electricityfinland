@@ -94,6 +94,7 @@ struct SettingsView: View {
                     SecureField("Fingrid API key (optional)", text: Binding(get: { store.fingridKey }, set: { store.fingridKey = $0 }))
                     Text("With a key from data.fingrid.fi, measured and forecast wind power come from Fingrid.").font(.footnote).foregroundStyle(.secondary)
                 }
+                Section("Server") { NavigationLink("Use my own server (optional)") { ServerView() } }
                 Section("Weather place") { PlacePicker() }
                 Section("Limits (c/kWh)") {
                     num("High (red)", $store.settings.highLimit)
