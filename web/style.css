@@ -295,7 +295,7 @@ dialog label.custom input{width:36px;height:28px;padding:0;border:0;background:n
 @media (max-width:400px){.readout{font-size:.84em}.readout>div{gap:0 9px}}
 .readout .rp{font-weight:700;font-size:1.1em}
 .readout .rp.hi{color:var(--hi)} .readout .rp.lo{color:var(--lo)}
-.readout span:not(.rp):not(.hint){color:var(--muted)}
+.readout span:not(.rp):not(.hint){color:var(--fg)}  /* black (light text in dark mode): easy to read on a phone in daylight */
 .ladder{list-style:none;margin:0;padding:0;columns:2 340px;column-gap:24px}
 .ladder li{display:grid;grid-template-columns:2.2em 9.5em 1fr 4em;gap:8px;align-items:center;padding:4px 6px;border-radius:8px;cursor:pointer;break-inside:avoid;font-variant-numeric:tabular-nums}
 .ladder li:hover{background:var(--bg)}

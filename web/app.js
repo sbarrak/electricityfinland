@@ -802,6 +802,8 @@ function readout(items) {
   if (wd) h += `<span>wind ${Math.round(wd.raw.y).toLocaleString('en-GB')} MW</span>`;
   if (w) h += `<span class="wxd">${WX.describe(w).replace(/^(Clear|Partly cloudy|Mostly cloudy|Cloudy), (?=.)/, '')}</span>`;  // rain or snow says more than the clouds
   el.innerHTML = h + '</div>'; el.title = [...el.children].map(x => [...x.children].map(c => c.textContent).join('  ')).filter(Boolean).join('\n');
+  const wxd = $('.wxd', el), fits = () => wxd.scrollWidth <= wxd.clientWidth + 1;  // a narrow phone: one word ("sleet"), or none, rather than "mo…"
+  if (wxd && !fits()) { wxd.textContent = w.fog && !w.kind ? 'fog' : w.kind || ['clear', 'cloudy', 'cloudy', 'cloudy'][w.sky]; if (!fits()) wxd.remove(); }
 }
 
 // a cell or day coloured by how far it is past a limit (the heatmap and the calendar)
