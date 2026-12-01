@@ -44,3 +44,15 @@ final class AlarmTests: XCTestCase {
     }
     func testDuration() { XCTAssertEqual(Alarms.duration(3 * 3600 + 900), "3 h 15 min") }
 }
+
+final class WeatherTests: XCTestCase {
+    func testSymbols() {
+        XCTAssertEqual(WeatherHour(code: 0, temp: 1, wind: 1, isDay: false).symbol, "moon.stars.fill")
+        XCTAssertEqual(WeatherHour(code: 73, temp: -3, wind: 2, isDay: true).words, "Snow")
+        XCTAssertEqual(WeatherHour(code: 66, temp: 0, wind: 2, isDay: true).words, "Sleet")
+    }
+    func testHourFloor() {
+        let d = Date(timeIntervalSince1970: 3600 * 100 + 1234)
+        XCTAssertEqual(WeatherAPI.hourFloor(d).timeIntervalSince1970, 3600 * 100)
+    }
+}

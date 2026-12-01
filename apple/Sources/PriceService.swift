@@ -13,6 +13,14 @@ struct PricePoint: Identifiable, Hashable {
 final class PriceStore: ObservableObject {
     static let shared = PriceStore()
     @Published var points: [PricePoint] = []
+    @Published var weather: [Date: WeatherHour] = [:]
+    @Published var windMW: [Date: Double] = [:]
+    @Published var place: Place {
+        didSet {
+            if let d = try? JSONEncoder().encode(place) { UserDefaults.standard.set(d, forKey: "place") }
+            if place != oldValue { Task { await refreshWeather() } }
+        }
+    }
     @Published var loading = false
     @Published var error: String?
     @Published var updated: Date?
@@ -28,6 +36,7 @@ final class PriceStore: ObservableObject {
     }
 
     init() {
+        if let d = UserDefaults.standard.data(forKey: "place"), let p = try? JSONDecoder().decode(Place.self, from: d) { place = p } else { place = Place() }
         if let d = UserDefaults.standard.data(forKey: "alarms"), let a = try? JSONDecoder().decode(AlarmSettings.self, from: d) {
             alarms = a
         } else { alarms = AlarmSettings() }
@@ -51,8 +60,19 @@ final class PriceStore: ObservableObject {
         return try JSONSerialization.jsonObject(with: data)
     }
 
+    func refreshWeather() async {
+        async let w = try? WeatherAPI.fetch(place)
+        async let m = try? WeatherAPI.fetchWindPower()
+        if let w = await w, !w.isEmpty { weather = w }
+        if let m = await m, !m.isEmpty { windMW = m }
+    }
+
+    func weatherAt(_ d: Date) -> WeatherHour? { weather[WeatherAPI.hourFloor(d)] }
+    func windMWAt(_ d: Date) -> Double? { windMW[WeatherAPI.hourFloor(d)] }
+
     func refresh() async {
         loading = true; defer { loading = false }
+        await refreshWeather()
         var actual: [Date: Double] = [:]
         do {
             let arr = try await getJSON("https://api.spot-hinta.fi/TodayAndDayForward?priceResolution=15") as? [[String: Any]] ?? []
