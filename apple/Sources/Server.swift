@@ -9,5 +9,4 @@ final class Server: ObservableObject {
 
 extension PriceStore {
     func refreshFromServer() async {}
-    func sendDueMessages() async {}
 }

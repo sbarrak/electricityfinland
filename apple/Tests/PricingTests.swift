@@ -134,3 +134,30 @@ final class ConsumptionImportTests: XCTestCase {
         XCTAssertEqual(r.values.reduce(0, +), 3.5, accuracy: 1e-9)
     }
 }
+
+final class MessageTests: XCTestCase {
+    func rows() -> [Messages.Row] {   // 4 hours from a fixed time: 5, 25, 30, 1 c/kWh
+        let a = 1_800_000_000 / 3600 * 3600
+        return [5.0, 25, 30, 1].enumerated().map { (a + $0.offset * 3600, $0.element) }
+    }
+    func testComposeFindsHighAndLowPeriods() {
+        let a = 1_800_000_000 / 3600 * 3600
+        var cost = CostSettings(); cost.highLimit = 20; cost.lowLimit = 2
+        let m = Messages.compose(ms: MessageSettings(), cost: cost, basis: "total", rows: rows(), a: a, b: a + 4 * 3600)
+        XCTAssertNotNil(m); XCTAssertTrue(m!.alert)
+        XCTAssertTrue(m!.text.contains("highest 30.00")); XCTAssertTrue(m!.text.contains("lowest 1.00"))
+        XCTAssertTrue(m!.subject.hasSuffix("price alert"))
+    }
+    func testNoAlertWithinLimits() {
+        let a = 1_800_000_000 / 3600 * 3600
+        let m = Messages.compose(ms: MessageSettings(), cost: CostSettings(), basis: "total", rows: [(a, 5), (a + 3600, 6)], a: a, b: a + 7200)
+        XCTAssertFalse(m!.alert); XCTAssertTrue(m!.text.contains("No prices above"))
+    }
+    func testWhatsAppPartsStayShort() {
+        let text = (0..<80).map { "\(String(format: "%02d", $0 % 24)):00  \(10 + $0).55" }.joined(separator: "\n")
+        let parts = Messages.waParts(text)
+        XCTAssertGreaterThan(parts.count, 1)
+        XCTAssertTrue(parts.allSatisfy { Messages.waLen($0) <= Messages.waChunk })
+    }
+    func testRoundingHalfUp() { XCTAssertEqual(Messages.rnd(2.345, 2), 2.35); XCTAssertEqual(Messages.rnd(20.0, 2), 20.0) }
+}
