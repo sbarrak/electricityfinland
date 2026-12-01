@@ -13,6 +13,14 @@ struct PricePoint: Identifiable, Hashable {
 final class PriceStore: ObservableObject {
     static let shared = PriceStore()
     @Published var points: [PricePoint] = []
+    @Published var weather: [Date: WeatherHour] = [:]
+    @Published var windMW: [Date: Double] = [:]
+    @Published var place: Place {
+        didSet {
+            if let d = try? JSONEncoder().encode(place) { UserDefaults.standard.set(d, forKey: "place") }
+            if place != oldValue { Task { await refreshWeather() } }
+        }
+    }
     @Published var loading = false
     @Published var error: String?
     @Published var updated: Date?
@@ -28,6 +36,7 @@ final class PriceStore: ObservableObject {
     }
 
     init() {
+        if let d = UserDefaults.standard.data(forKey: "place"), let p = try? JSONDecoder().decode(Place.self, from: d) { place = p } else { place = Place() }
         if let d = UserDefaults.standard.data(forKey: "alarms"), let a = try? JSONDecoder().decode(AlarmSettings.self, from: d) {
             alarms = a
         } else { alarms = AlarmSettings() }
@@ -51,8 +60,19 @@ final class PriceStore: ObservableObject {
         return try JSONSerialization.jsonObject(with: data)
     }
 
+    func refreshWeather() async {
+        async let w = try? WeatherAPI.fetch(place)
+        async let m = try? WeatherAPI.fetchWindPower()
+        if let w = await w, !w.isEmpty { weather = w }
+        if let m = await m, !m.isEmpty { windMW = m }
+    }
+
+    func weatherAt(_ d: Date) -> WeatherHour? { weather[WeatherAPI.hourFloor(d)] }
+    func windMWAt(_ d: Date) -> Double? { windMW[WeatherAPI.hourFloor(d)] }
+
     func refresh() async {
         loading = true; defer { loading = false }
+        await refreshWeather()
         var actual: [Date: Double] = [:]
         do {
             let arr = try await getJSON("https://api.spot-hinta.fi/TodayAndDayForward?priceResolution=15") as? [[String: Any]] ?? []
@@ -110,16 +130,15 @@ final class PriceStore: ObservableObject {
         return points.filter { $0.date >= start && $0.date < end }
     }
 
-    /// Cheapest window of `hours` hours starting now or later, over published and forecast prices.
-    func cheapestWindow(hours: Int) -> (start: Date, avg: Double)? {
-        let n = max(1, Int(Double(hours) * 3600 / stepSeconds))
+    /// Average price of every window of `hours` hours that starts now or later (published and estimated prices).
+    func windows(hours: Double) -> [(start: Date, avg: Double)] {
+        let n = max(1, Int((hours * 3600 / stepSeconds).rounded(.up)))
         let future = points.filter { $0.date >= Date().addingTimeInterval(-stepSeconds) }
-        guard future.count >= n else { return nil }
-        var best: (Date, Double)?
-        for i in 0...(future.count - n) {
-            let avg = future[i..<(i + n)].map(price).reduce(0, +) / Double(n)
-            if best == nil || avg < best!.1 { best = (future[i].date, avg) }
-        }
-        return best.map { ($0.0, $0.1) }
+        guard future.count >= n else { return [] }
+        return (0...(future.count - n)).map { i in (future[i].date, future[i..<(i + n)].map(price).reduce(0, +) / Double(n)) }
+    }
+
+    func cheapestWindow(hours: Int) -> (start: Date, avg: Double)? {
+        windows(hours: Double(hours)).min { $0.avg < $1.avg }
     }
 }
