@@ -139,10 +139,10 @@ struct BarsChart: View {
     }
 
     @ChartContentBuilder
-    func barContent(_ b: Bar) -> some ChartContent {
+    func barContent(_ b: Bar, count: Int) -> some ChartContent {
         let color = barColor(b.value, store.settings, kind: b.kind, hex: colorHex)
         let marker = b.value >= store.settings.highLimit ? "▲" : "▼"
-        let flagged = bars.count <= 60 && (b.value >= store.settings.highLimit || b.value <= store.settings.lowLimit)
+        let flagged = count <= 60 && (b.value >= store.settings.highLimit || b.value <= store.settings.lowLimit)
         if hourly && b.lo != b.hi {
             BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Low", b.lo), yEnd: .value("High", b.hi))
                 .foregroundStyle(color.opacity(0.25))
@@ -162,7 +162,8 @@ struct BarsChart: View {
                 if let c = cheap3 {
                     RectangleMark(xStart: .value("From", c.start), xEnd: .value("To", c.end)).foregroundStyle(.green.opacity(0.18))
                 }
-                ForEach(bars) { b in barContent(b) }
+                let all = bars
+                ForEach(all) { b in barContent(b, count: all.count) }
                 RuleMark(y: .value("High", store.settings.highLimit)).foregroundStyle(.red.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
                 RuleMark(y: .value("Low", store.settings.lowLimit)).foregroundStyle(.green.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
                 if range.contains(Date()) { RuleMark(x: .value("Now", Date())).foregroundStyle(.secondary) }
