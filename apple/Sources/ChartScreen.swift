@@ -235,7 +235,7 @@ struct HeatmapView: View {
                                     ZStack {
                                         RoundedRectangle(cornerRadius: 2).fill(v.map(color) ?? .clear)
                                         if let v, cw >= 22 {
-                                            Text(String(format: "%.1f", v)).font(.system(size: 8).italic(cells[day]?[h]?.isForecast == true))
+                                            Text(String(format: "%.1f", v)).font(.system(size: 8)).italic(cells[day]?[h]?.isForecast == true)
                                         }
                                         if let p = cells[day]?[h], !p.isForecast, p.date > Date() {
                                             VStack { Spacer(); Rectangle().fill(Palette.fixedFuture).frame(height: 2) }

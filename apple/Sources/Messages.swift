@@ -88,7 +88,7 @@ enum Messages {
             let d = Date(timeIntervalSince1970: Double(h.t))
             let fields = ["price": f2(flag == "high" ? ps.max()! : ps.min()!), "avg": f2(avg),
                           "weekday": fmtDate(d, "EEE"), "date": fmtDate(d, "dd.MM."), "time": hm(h.t), "end": hm(hours[j].end),
-                          "duration": duration(hours[j].end - h.t), "limit": flag == "high" ? "\(high)" : "\(low)", "basis": basis]
+                          "duration": duration(hours[j].end - h.t), "limit": String(format: "%g", flag == "high" ? high : low), "basis": basis]
             spans.append((h.t, flag, fill(flag == "high" ? ms.msgHigh : ms.msgLow, fields)))
         }
         var sections: [[(String, String)]] = []
@@ -103,7 +103,7 @@ enum Messages {
             sections.append(text.split(separator: "\n", omittingEmptySubsequences: false).enumerated().map { ($0 == 0 ? "title" : "text", String($1)) })
         }
         if !spans.isEmpty { sections.append(spans.sorted { $0.0 < $1.0 }.map { ("alert_" + $0.1, $0.2) }) }
-        else { sections.append([("text", "No prices above \(high) or below \(low) c/kWh in this period.")]) }
+        else { sections.append([("text", "No prices above \(String(format: "%g", high)) or below \(String(format: "%g", low)) c/kWh in this period.")]) }
         if !note.isEmpty { sections.append([("text", note)]) }
         var list: [(String, String)] = [("heading", "Hourly prices, c/kWh (\(basis))")]
         if !spans.isEmpty { list.insert(("key", "⬆️ above upper limit \(f2(high)) · ⬇️ below lower limit \(f2(low))"), at: 0) }

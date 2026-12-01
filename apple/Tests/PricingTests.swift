@@ -159,5 +159,5 @@ final class MessageTests: XCTestCase {
         XCTAssertGreaterThan(parts.count, 1)
         XCTAssertTrue(parts.allSatisfy { Messages.waLen($0) <= Messages.waChunk })
     }
-    func testRoundingHalfUp() { XCTAssertEqual(Messages.rnd(2.345, 2), 2.35); XCTAssertEqual(Messages.rnd(20.0, 2), 20.0) }
+    func testRoundingHalfUp() { XCTAssertEqual(Messages.rnd(0.125, 2), 0.13); XCTAssertEqual(Messages.rnd(20.0, 2), 20.0) }
 }

@@ -4,8 +4,11 @@ struct ServerView: View {
     @EnvironmentObject var store: PriceStore
     @ObservedObject private var server = Server.shared
     @State private var password = ""
-    @State private var newName = "", newPw = ""
-    @State private var curPw = "", accName = "", accPw = ""
+    @State private var newName = ""
+    @State private var newPw = ""
+    @State private var curPw = ""
+    @State private var accName = ""
+    @State private var accPw = ""
 
     var body: some View {
         Form {

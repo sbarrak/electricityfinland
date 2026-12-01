@@ -68,7 +68,8 @@ extension PriceStore {
         return groups.keys.sorted().map { k in
             let g = groups[k]!, vs = g.map(price), iv = spans[k]!
             let kinds = Set(g.map(kind))
-            let kd: Bar.Kind = kinds == [.estimate] ? .estimate : (kinds.contains(.estimate) || kinds.contains(.fixed)) && !kinds.contains(.past) ? .fixed : (kinds.contains(.past) ? .past : .fixed)
+            var kd: Bar.Kind = .fixed
+            if kinds == [.estimate] { kd = .estimate } else if kinds.contains(.past) { kd = .past }
             return Bar(start: iv.start, end: iv.end, value: vs.reduce(0, +) / Double(vs.count), lo: vs.min()!, hi: vs.max()!, kind: kd)
         }
     }
