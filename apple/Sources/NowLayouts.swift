@@ -87,7 +87,7 @@ struct WeatherCard: View {
 }
 
 /// The plain sentence about the price now.
-func sentence(_ store: PriceStore) -> String {
+@MainActor func sentence(_ store: PriceStore) -> String {
     guard let c = store.current else { return "Waiting for prices…" }
     let v = store.price(c), today = store.day(0).map(store.price)
     var s = v >= store.settings.highLimit ? "Expensive right now." : v <= store.settings.lowLimit ? "Cheap right now." : "A normal price."
