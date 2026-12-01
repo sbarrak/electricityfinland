@@ -138,6 +138,22 @@ struct BarsChart: View {
         return parts.isEmpty ? "" : "Average c/kWh: " + parts.joined(separator: " · ")
     }
 
+    @ChartContentBuilder
+    func barContent(_ b: Bar) -> some ChartContent {
+        let color = barColor(b.value, store.settings, kind: b.kind, hex: colorHex)
+        let marker = b.value >= store.settings.highLimit ? "▲" : "▼"
+        let flagged = bars.count <= 60 && (b.value >= store.settings.highLimit || b.value <= store.settings.lowLimit)
+        if hourly && b.lo != b.hi {
+            BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Low", b.lo), yEnd: .value("High", b.hi))
+                .foregroundStyle(color.opacity(0.25))
+        }
+        BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Zero", 0), yEnd: .value("c/kWh", b.value))
+            .foregroundStyle(color.opacity(b.end <= Date() ? 0.55 : 1))
+            .annotation(position: b.value >= 0 ? .top : .bottom, spacing: 1) {
+                if flagged { Text(marker).font(.system(size: 8)).foregroundStyle(b.value >= store.settings.highLimit ? Color.red : Color.green) }
+            }
+    }
+
     var body: some View {
         VStack(spacing: 6) {
             Text(readout).font(.footnote).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
@@ -146,20 +162,7 @@ struct BarsChart: View {
                 if let c = cheap3 {
                     RectangleMark(xStart: .value("From", c.start), xEnd: .value("To", c.end)).foregroundStyle(.green.opacity(0.18))
                 }
-                ForEach(bars) { b in
-                    if hourly && b.lo != b.hi {
-                        BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Low", b.lo), yEnd: .value("High", b.hi))
-                            .foregroundStyle(barColor(b.value, store.settings, kind: b.kind, hex: colorHex).opacity(0.25))
-                    }
-                    BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Zero", 0), yEnd: .value("c/kWh", b.value))
-                        .foregroundStyle(barColor(b.value, store.settings, kind: b.kind, hex: colorHex).opacity(b.end <= Date() ? 0.55 : 1))
-                        .annotation(position: b.value >= 0 ? .top : .bottom, spacing: 1) {
-                            if bars.count <= 60 && (b.value >= store.settings.highLimit || b.value <= store.settings.lowLimit) {
-                                Text(b.value >= store.settings.highLimit ? "▲" : "▼").font(.system(size: 8))
-                                    .foregroundStyle(b.value >= store.settings.highLimit ? .red : .green)
-                            }
-                        }
-                }
+                ForEach(bars) { b in barContent(b) }
                 RuleMark(y: .value("High", store.settings.highLimit)).foregroundStyle(.red.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
                 RuleMark(y: .value("Low", store.settings.lowLimit)).foregroundStyle(.green.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
                 if range.contains(Date()) { RuleMark(x: .value("Now", Date())).foregroundStyle(.secondary) }

@@ -59,7 +59,7 @@ final class PriceStore: ObservableObject {
         set { objectWillChange.send(); UserDefaults.standard.set(newValue, forKey: "fingridKey") }
     }
 
-    private(set) var snap = Snapshot()
+    var snap = Snapshot()
     private var weatherLoadedFrom: Date?
 
     init() {
