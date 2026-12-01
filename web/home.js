@@ -220,12 +220,12 @@ const Home = (() => {
 
   // ---------------------------------------------------------------- shared pieces
   function readoutHtml(p) {
-    if (!p) { const c = current(); if (!c) return '<div><span class="hint">Move over the bars, or drag a finger along them, to read a price.</span></div><div></div>';
+    if (!p) { const c = current(); if (!c) return '<div><span class="hint">Move over the bars, or drag a finger along them, to read a price.</span></div><div></div><div></div>';
       p = points(c[0] * 1000, c[0] * 1000 + 9e5, 900)[0]; if (!p) return ''; }
     const end = p.x + p.w, w = wxOf(p.x, end), wm = windMap(p.x, end, Math.max(3600, p.w / 1000)), wv = [...wm].find(([t]) => t <= p.x && p.x < t + Math.max(H, p.w))?.[1];
-    // two fixed lines (price, then weather and wind): the box keeps its height whatever is shown
-    return `<div><b>${p.now ? 'Now · ' : ''}${rel(p.x)} ${hm(p.x)}–${hm(end)}</b><span class="rp ${p.state}">${p.state === 'hi' ? '▲ ' : p.state === 'lo' ? '▼ ' : ''}${fmt(p.y)} c/kWh</span>` +
-      `<span class="tag k-${p.kind}">${KIND[p.kind]}</span></div><div>${w ? `<span>${wxUse(wxIcon(w))} ${w.temp.toFixed(1)} °C · ${Math.round(w.ms)} m/s</span>` : ''}${wv != null ? `<span>wind ${Math.round(wv).toLocaleString('en-GB')} MW</span>` : ''}</div>`;
+    // three fixed lines (time, price, then weather and wind): the box keeps its height whatever is shown
+    return `<div><b>${p.now ? 'Now · ' : ''}${rel(p.x)} ${hm(p.x)}–${hm(end)}</b></div>` +
+      `<div><span class="rp ${p.state}">${p.state === 'hi' ? '▲ ' : p.state === 'lo' ? '▼ ' : ''}${fmt(p.y)} c/kWh</span><span class="tag k-${p.kind}">${p.kind === 'fix' ? 'fixed' : KIND[p.kind]}</span></div><div>${w ? `<span>${wxUse(wxIcon(w))} ${w.temp.toFixed(1)} °C · ${Math.round(w.ms)} m/s</span>` : ''}${wv != null ? `<span>wind ${Math.round(wv).toLocaleString('en-GB')} MW</span>` : ''}</div>`;
   }
   const keys = () => '<span><i class="k-past"></i>Published</span><span><i class="k-fix"></i>Fixed, still to come</span><span><i class="k-est"></i>Estimate</span>' +
     `<span><i class="k-hi"></i>▲ at or above ${S.high_on ? S.high : '–'}</span><span><i class="k-lo"></i>▼ at or below ${S.low_on ? S.low : '–'}</span><span><i class="k-band"></i>Cheapest 3 h</span>`;

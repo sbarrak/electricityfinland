@@ -47,12 +47,12 @@ test('default period is -1 day … +2 days', () => {
   assert.doesNotMatch(web('home.js'), /midnight\(-3\)/);
 });
 
-test('readout boxes are two fixed lines', () => {
-  assert.match(web('style.css'), /\.readout\{display:block;height:4\.6em;overflow:hidden/);
+test('readout boxes are three fixed lines', () => {
+  assert.match(web('style.css'), /\.readout\{display:block;height:6\.2em;overflow:hidden/);
   assert.match(web('style.css'), /\.readout>div\{[^}]*flex-wrap:nowrap[^}]*height:1\.6em/);
   const home = web('home.js'), app = web('app.js');
-  assert.match(home.slice(home.indexOf('function readoutHtml')), /<\/div><div>.*<\/div>`;/s);
-  assert.match(app, /<\/div><div>`;/);
+  assert.match(home.slice(home.indexOf('function readoutHtml')), /<\/b><\/div>`.*<div><span class="rp.*<\/div><div>.*<\/div>`;/s);
+  assert.match(app, /<\/span><\/div>` \+\n\s+`<div><span class="rp/); assert.match(app, /<\/div><div>`;/);
 });
 
 test('temperature labels and zero line stay inside the price panel', () => {
@@ -83,7 +83,7 @@ test('temperature gradient never gets a NaN colour stop (Safari: "The provided v
 
 test('changed page files have a new cache-busting version', () => {
   const h = web('index.html');
-  assert.match(h, /costs\.js\?v=14/); assert.match(h, /app\.js\?v=30/); assert.match(h, /home\.js\?v=2/); assert.match(h, /style\.css\?v=20/);
+  assert.match(h, /costs\.js\?v=14/); assert.match(h, /app\.js\?v=31/); assert.match(h, /home\.js\?v=3/); assert.match(h, /style\.css\?v=21/);
 });
 
 test('no built-in 14:00 message: 14:25 is a removable default, tomorrow is fetched from 14:20', () => {
