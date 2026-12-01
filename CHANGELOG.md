@@ -2,7 +2,7 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.0.2] - 2026-12-01
 - Explore chart: temperature axis labels blue at or below 0 °C, red above; the °C title in the text colour.
 - Readout box above the bars (Explore and Now): three fixed lines (time, price, weather) that fit a phone screen.
 - Readout box text in black (light text in dark mode) instead of grey; on narrow phones the weather words shrink to one word or are left out instead of ending in ….
