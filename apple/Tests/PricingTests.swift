@@ -109,3 +109,28 @@ final class ZipTests: XCTestCase {
         XCTAssertEqual(hourly[0].lo, 0); XCTAssertEqual(hourly[0].hi, 3)
     }
 }
+
+final class ConsumptionImportTests: XCTestCase {
+    func testFinnishCSVWithDecimalComma() throws {
+        let csv = "Aika;Kulutus (kWh)\n1.1.2025 0:00;1,5\n1.1.2025 1:00;2,25\n"
+        let r = try ConsumptionImport.parse(Data(csv.utf8), fileName: "a.csv")
+        XCTAssertEqual(r.count, 2); XCTAssertEqual(r.values.reduce(0, +), 3.75, accuracy: 1e-9)
+        let t = ISO8601DateFormatter().date(from: "2024-12-31T22:00:00Z")!   // 00:00 Finnish time
+        XCTAssertEqual(r[Int(t.timeIntervalSince1970)] ?? -1, 1.5, accuracy: 1e-9)
+    }
+    func testDatahubISOWithProductionSkippedAndMetersAdded() throws {
+        let csv = "Metering point GSRN,Product type,Start time,Quantity,Quantity unit\n"
+            + "1,8716867000030,2025-01-01T00:00:00Z,1.0,kWh\n2,8716867000030,2025-01-01T00:00:00Z,0.5,kWh\n1,8716867000020,2025-01-01T00:00:00Z,9.0,kWh\n"
+        let r = try ConsumptionImport.parse(Data(csv.utf8), fileName: "d.csv")
+        XCTAssertEqual(r.values.reduce(0, +), 1.5, accuracy: 1e-9)
+    }
+    func testWhUnit() throws {
+        let csv = "Time,Energy (Wh)\n2025-01-01T00:00:00Z,1500\n"
+        XCTAssertEqual(try ConsumptionImport.parse(Data(csv.utf8), fileName: "w.csv").values.first ?? 0, 1.5, accuracy: 1e-9)
+    }
+    func testXlsxRoundTripThroughOurWriter() throws {
+        let x = TableExport.xlsx(["Aika", "Kulutus (kWh)"], [["1.1.2025 0:00", "2.5"], ["1.1.2025 1:00", "1"]])
+        let r = try ConsumptionImport.parse(x, fileName: "a.xlsx")
+        XCTAssertEqual(r.values.reduce(0, +), 3.5, accuracy: 1e-9)
+    }
+}
