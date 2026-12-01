@@ -78,8 +78,8 @@ final class PriceStore: ObservableObject {
     }
 
     func save() {
-        let s = snap
-        Task.detached(priority: .utility) { if let d = try? JSONEncoder().encode(s) { try? d.write(to: Self.file, options: .atomic) } }
+        let s = snap, url = Self.file
+        Task.detached(priority: .utility) { if let d = try? JSONEncoder().encode(s) { try? d.write(to: url, options: .atomic) } }
     }
 
     private func date(_ t: Int) -> Date { Date(timeIntervalSince1970: Double(t)) }

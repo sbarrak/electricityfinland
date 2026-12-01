@@ -125,47 +125,87 @@ struct CalcLink: View {
 
 // MARK: Signal: the 24-hour dial
 
+/// Geometry of the dial, kept out of the view so each expression stays small for the compiler.
+enum DialGeometry {
+    static func point(_ c: CGPoint, _ radius: Double, _ angle: Double) -> CGPoint {
+        CGPoint(x: c.x + radius * cos(angle), y: c.y + radius * sin(angle))
+    }
+    /// A ring segment between two angles (radians), from the inner to the outer radius.
+    static func wedge(center c: CGPoint, outer: Double, inner: Double, from a0: Double, to a1: Double) -> Path {
+        var path = Path()
+        let n = max(2, Int((a1 - a0) / 0.05) + 2)
+        let steps = Array(0..<n)
+        for i in steps {
+            let a = a0 + (a1 - a0) * Double(i) / Double(n - 1)
+            if i == 0 { path.move(to: point(c, outer, a)) } else { path.addLine(to: point(c, outer, a)) }
+        }
+        for i in steps.reversed() {
+            let a = a0 + (a1 - a0) * Double(i) / Double(n - 1)
+            path.addLine(to: point(c, inner, a))
+        }
+        path.closeSubpath()
+        return path
+    }
+    static func line(center c: CGPoint, from r0: Double, to r1: Double, angle a: Double) -> Path {
+        var p = Path(); p.move(to: point(c, r0, a)); p.addLine(to: point(c, r1, a)); return p
+    }
+    static func angle(_ d: Date, start: Date, span: Double) -> Double {
+        let fraction = d.timeIntervalSince(start) / span
+        return fraction * 2 * Double.pi - Double.pi / 2
+    }
+}
+
 struct DialView: View {
     @EnvironmentObject var store: PriceStore
     let offset: Int
+
+    var dayStart: Date { Finland.calendar.date(byAdding: .day, value: offset, to: Finland.calendar.startOfDay(for: Date()))! }
+    var dayEnd: Date { Finland.calendar.date(byAdding: .day, value: 1, to: dayStart)! }
+
+    func draw(_ ctx: inout GraphicsContext, _ size: CGSize, _ pts: [PricePoint], _ ends: [Date]) {
+        let start = dayStart, span = dayEnd.timeIntervalSince(start), now = Date()
+        let c = CGPoint(x: size.width / 2, y: size.height / 2)
+        let outer = Double(min(size.width, size.height)) / 2 - 4, inner = outer * 0.62
+        let hex = UserDefaults.standard.string(forKey: "priceColor") ?? ""
+        for (p, e) in zip(pts, ends) {
+            let a0 = DialGeometry.angle(p.date, start: start, span: span)
+            let a1 = max(DialGeometry.angle(e, start: start, span: span) - 0.004, a0)
+            let kind: Bar.Kind = p.isForecast ? .estimate : (p.date > now ? .fixed : .past)
+            let color = barColor(store.price(p), store.settings, kind: kind, hex: hex)
+            ctx.fill(DialGeometry.wedge(center: c, outer: outer, inner: inner, from: a0, to: a1), with: .color(color))
+        }
+        for h in [0.0, 6.0, 12.0, 18.0] {   // hour marks
+            let a = h / 24 * 2 * Double.pi - Double.pi / 2
+            ctx.stroke(DialGeometry.line(center: c, from: outer + 1, to: outer - 8, angle: a), with: .color(.secondary), lineWidth: 1)
+        }
+        if offset == 0 {
+            let a = DialGeometry.angle(now, start: start, span: span)
+            ctx.stroke(DialGeometry.line(center: c, from: inner - 6, to: outer + 3, angle: a), with: .color(.primary), lineWidth: 3)
+        }
+    }
+
+    var centerText: (String, String)? {
+        if offset == 0, let c = store.current { return (fmt(store.price(c)), "c/kWh now") }
+        let vs = store.day(offset).map(store.price)
+        if vs.isEmpty { return nil }
+        return (fmt(vs.reduce(0, +) / Double(vs.count)), "c/kWh average")
+    }
+
     var body: some View {
-        let cal = Finland.calendar
-        let start = cal.date(byAdding: .day, value: offset, to: cal.startOfDay(for: Date()))!
-        let end = cal.date(byAdding: .day, value: 1, to: start)!
-        let pts = store.day(offset), ends = store.ends(pts)
-        let now = Date(), span = end.timeIntervalSince(start)
-        let current = store.current
-        return ZStack {
-            Canvas { ctx, size in
-                let c = CGPoint(x: size.width / 2, y: size.height / 2), R = min(size.width, size.height) / 2 - 4, r = R * 0.62
-                func ang(_ d: Date) -> Double { d.timeIntervalSince(start) / span * 2 * .pi - .pi / 2 }
-                for (p, e) in zip(pts, ends) {
-                    let a0 = ang(p.date), a1 = max(ang(e) - 0.004, a0)
-                    var path = Path()
-                    let n = max(2, Int((a1 - a0) / 0.05) + 2)
-                    for i in 0..<n { let a = a0 + (a1 - a0) * Double(i) / Double(n - 1); let pt = CGPoint(x: c.x + R * cos(a), y: c.y + R * sin(a)); if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) } }
-                    for i in (0..<n).reversed() { let a = a0 + (a1 - a0) * Double(i) / Double(n - 1); path.addLine(to: CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a))) }
-                    path.closeSubpath()
-                    let v = store.price(p)
-                    ctx.fill(path, with: .color(barColor(v, store.settings, kind: p.isForecast ? .estimate : (p.date > now ? .fixed : .past), hex: UserDefaults.standard.string(forKey: "priceColor") ?? "")))
-                }
-                for h in stride(from: 0, to: 24, by: 6) {   // hour marks
-                    let a = Double(h) / 24 * 2 * .pi - .pi / 2
-                    var t = Path(); t.move(to: CGPoint(x: c.x + (R + 1) * cos(a), y: c.y + (R + 1) * sin(a))); t.addLine(to: CGPoint(x: c.x + (R - 8) * cos(a), y: c.y + (R - 8) * sin(a)))
-                    ctx.stroke(t, with: .color(.secondary), lineWidth: 1)
-                }
-                if offset == 0 {
-                    let a = ang(now); var hand = Path()
-                    hand.move(to: CGPoint(x: c.x + (r - 6) * cos(a), y: c.y + (r - 6) * sin(a))); hand.addLine(to: CGPoint(x: c.x + (R + 3) * cos(a), y: c.y + (R + 3) * sin(a)))
-                    ctx.stroke(hand, with: .color(.primary), lineWidth: 3)
-                }
-            }
+        let pts = store.day(offset)
+        let ends = store.ends(pts)
+        ZStack {
+            Canvas { ctx, size in draw(&ctx, size, pts, ends) }
             VStack(spacing: 2) {
-                if offset == 0, let c = current { Text(fmt(store.price(c))).font(.system(size: 34, weight: .bold, design: .rounded)); Text("c/kWh now").font(.caption).foregroundStyle(.secondary) }
-                else { let vs = pts.map(store.price); if !vs.isEmpty { Text(fmt(vs.reduce(0, +) / Double(vs.count))).font(.system(size: 34, weight: .bold, design: .rounded)); Text("c/kWh average").font(.caption).foregroundStyle(.secondary) } }
+                if let t = centerText {
+                    Text(t.0).font(.system(size: 34, weight: .bold, design: .rounded))
+                    Text(t.1).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
-        .aspectRatio(1, contentMode: .fit).frame(maxWidth: 320).frame(maxWidth: .infinity)
+        .aspectRatio(1, contentMode: .fit)
+        .frame(maxWidth: 320)
+        .frame(maxWidth: .infinity)
     }
 }
 
