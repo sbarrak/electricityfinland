@@ -1,0 +1,159 @@
+import SwiftUI
+import Charts
+
+func fmt(_ v: Double) -> String { String(format: "%.2f", v) }
+func hhmm(_ d: Date) -> String {
+    let f = DateFormatter(); f.timeZone = Finland.tz; f.dateFormat = "HH:mm"; return f.string(from: d)
+}
+func dayTime(_ d: Date) -> String {
+    let f = DateFormatter(); f.timeZone = Finland.tz; f.dateFormat = "EEE d.M. HH:mm"; return f.string(from: d)
+}
+
+struct ContentView: View {
+    @EnvironmentObject var store: PriceStore
+    var body: some View {
+        TabView {
+            NowView().tabItem { Label("Now", systemImage: "bolt.fill") }
+            ChartView().tabItem { Label("Prices", systemImage: "chart.bar.fill") }
+            SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
+        }
+    }
+}
+
+func barColor(_ v: Double, _ s: CostSettings, forecast: Bool) -> Color {
+    if v >= s.highLimit { return .red }
+    if v <= s.lowLimit { return .green }
+    return forecast ? .orange.opacity(0.6) : .accentColor
+}
+
+struct NowView: View {
+    @EnvironmentObject var store: PriceStore
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let e = store.error { Text(e).font(.footnote).foregroundStyle(.red) }
+                    if let c = store.current {
+                        let v = store.price(c)
+                        VStack(alignment: .leading) {
+                            Text("Price now").font(.subheadline).foregroundStyle(.secondary)
+                            Text("\(fmt(v)) c/kWh").font(.system(size: 52, weight: .bold, design: .rounded))
+                                .foregroundStyle(barColor(v, store.settings, forecast: false))
+                            Text(v >= store.settings.highLimit ? "Expensive right now" :
+                                 v <= store.settings.lowLimit ? "Cheap right now" : "Normal price")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if store.loading { ProgressView() }
+                    stats(title: "Today", points: store.day(0))
+                    stats(title: "Tomorrow", points: store.day(1))
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Cheapest windows ahead").font(.headline)
+                        ForEach([1, 3, 6], id: \.self) { h in
+                            if let w = store.cheapestWindow(hours: h) {
+                                HStack { Text("\(h) h"); Spacer(); Text(dayTime(w.start)); Text("\(fmt(w.avg)) c").bold() }
+                            }
+                        }
+                    }
+                    .padding().background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+                    if let u = store.updated { Text("Updated \(hhmm(u))").font(.caption).foregroundStyle(.secondary) }
+                }
+                .padding()
+            }
+            .navigationTitle("Electricity Finland")
+            .refreshable { await store.refresh() }
+            .toolbar { ToolbarItem { Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") } } }
+        }
+    }
+
+    @ViewBuilder func stats(title: String, points: [PricePoint]) -> some View {
+        let vs = points.map(store.price)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack { Text(title).font(.headline); if points.first?.isForecast == true { Text("estimate").font(.caption).foregroundStyle(.orange) } }
+            if vs.isEmpty { Text("Not published yet").foregroundStyle(.secondary) } else {
+                HStack {
+                    stat("Average", vs.reduce(0, +) / Double(vs.count))
+                    stat("Lowest", vs.min()!); stat("Highest", vs.max()!)
+                }
+            }
+        }
+        .padding().frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+    }
+    func stat(_ n: String, _ v: Double) -> some View {
+        VStack(alignment: .leading) { Text(n).font(.caption).foregroundStyle(.secondary); Text(fmt(v)).font(.title3.bold()) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct ChartView: View {
+    @EnvironmentObject var store: PriceStore
+    @State private var span = 1   // 0 today, 1 today+tomorrow, 2 all
+    var shown: [PricePoint] {
+        switch span {
+        case 0: return store.day(0)
+        case 1: return store.day(0) + store.day(1)
+        default: return store.points.filter { $0.date >= Calendar.current.startOfDay(for: Date()) }
+        }
+    }
+    var body: some View {
+        NavigationStack {
+            VStack {
+                Picker("Span", selection: $span) {
+                    Text("Today").tag(0); Text("+ Tomorrow").tag(1); Text("Week").tag(2)
+                }.pickerStyle(.segmented).padding(.horizontal)
+                Chart {
+                    ForEach(shown) { p in
+                        let v = store.price(p)
+                        BarMark(x: .value("Time", p.date, unit: .minute, calendar: Finland.calendar),
+                                y: .value("c/kWh", v), width: .automatic)
+                            .foregroundStyle(barColor(v, store.settings, forecast: p.isForecast))
+                    }
+                    RuleMark(y: .value("High", store.settings.highLimit)).foregroundStyle(.red.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
+                    RuleMark(y: .value("Low", store.settings.lowLimit)).foregroundStyle(.green.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
+                    RuleMark(x: .value("Now", Date())).foregroundStyle(.secondary)
+                }
+                .chartYAxisLabel("c/kWh")
+                .padding()
+            }
+            .navigationTitle("Prices")
+        }
+    }
+}
+
+struct SettingsView: View {
+    @EnvironmentObject var store: PriceStore
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Price basis") {
+                    Picker("Show", selection: $store.settings.totalCost) { Text("Total cost").tag(true); Text("Spot only").tag(false) }
+                    Toggle("Include VAT", isOn: $store.settings.includeVAT)
+                    num("VAT %", $store.settings.vat)
+                }
+                Section("Costs (c/kWh incl. VAT)") {
+                    num("Margin", $store.settings.margin)
+                    num("Transfer, day", $store.settings.transferDay)
+                    num("Transfer, night", $store.settings.transferNight)
+                    Stepper("Night starts \(store.settings.nightStart):00", value: $store.settings.nightStart, in: 0...23)
+                    Stepper("Night ends \(store.settings.nightEnd):00", value: $store.settings.nightEnd, in: 0...23)
+                    num("Electricity tax", $store.settings.tax)
+                    num("Other", $store.settings.other)
+                }
+                Section("Limits (c/kWh)") {
+                    num("High (red)", $store.settings.highLimit)
+                    num("Low (green)", $store.settings.lowLimit)
+                }
+                Section { Text("Prices: spot-hinta.fi / porssisahko.net. Estimates: nordpool-predict-fi. Prices are fetched when the app opens or you pull to refresh.").font(.footnote).foregroundStyle(.secondary) }
+            }
+            .navigationTitle("Settings")
+        }
+    }
+    func num(_ label: String, _ b: Binding<Double>) -> some View {
+        HStack { Text(label); Spacer()
+            TextField("", value: b, format: .number).multilineTextAlignment(.trailing).frame(maxWidth: 90)
+            #if os(iOS)
+                .keyboardType(.decimalPad)
+            #endif
+        }
+    }
+}
