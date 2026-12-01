@@ -88,7 +88,7 @@ test('temperature gradient never gets a NaN colour stop (Safari: "The provided v
 
 test('changed page files have a new cache-busting version', () => {
   const h = web('index.html');
-  assert.match(h, /costs\.js\?v=14/); assert.match(h, /app\.js\?v=31/); assert.match(h, /home\.js\?v=3/); assert.match(h, /style\.css\?v=22/); assert.match(h, /layout\.css\?v=3/);
+  assert.match(h, /costs\.js\?v=14/); assert.match(h, /app\.js\?v=32/); assert.match(h, /home\.js\?v=3/); assert.match(h, /style\.css\?v=22/); assert.match(h, /layout\.css\?v=3/);
 });
 
 test('no built-in 14:00 message: 14:25 is a removable default, tomorrow is fetched from 14:20', () => {
