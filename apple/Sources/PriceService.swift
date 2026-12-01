@@ -11,6 +11,7 @@ struct PricePoint: Identifiable, Hashable {
 /// Fetches the same public sources as the web app's standalone mode (web/local.js).
 @MainActor
 final class PriceStore: ObservableObject {
+    static let shared = PriceStore()
     @Published var points: [PricePoint] = []
     @Published var loading = false
     @Published var error: String?
@@ -19,7 +20,17 @@ final class PriceStore: ObservableObject {
         didSet { if let d = try? JSONEncoder().encode(settings) { UserDefaults.standard.set(d, forKey: "settings") } }
     }
 
+    @Published var alarms: AlarmSettings {
+        didSet {
+            if let d = try? JSONEncoder().encode(alarms) { UserDefaults.standard.set(d, forKey: "alarms") }
+            Task { await applyAlarms() }
+        }
+    }
+
     init() {
+        if let d = UserDefaults.standard.data(forKey: "alarms"), let a = try? JSONDecoder().decode(AlarmSettings.self, from: d) {
+            alarms = a
+        } else { alarms = AlarmSettings() }
         if let d = UserDefaults.standard.data(forKey: "settings"), let s = try? JSONDecoder().decode(CostSettings.self, from: d) {
             settings = s
         } else { settings = CostSettings() }
@@ -67,7 +78,22 @@ final class PriceStore: ObservableObject {
         points = (actual.map { PricePoint(date: $0.key, spot: $0.value, isForecast: false) }
                   + forecast.map { PricePoint(date: $0.key, spot: $0.value, isForecast: true) }).sorted { $0.date < $1.date }
         updated = Date()
+        await applyAlarms()
     }
+
+    /// Reschedule the alarms and send today's summary if it is due.
+    func applyAlarms() async {
+        await Notifier.shared.reschedule(store: self)
+        await Notifier.shared.sendSummaryIfDue(store: self)
+        Notifier.shared.scheduleBackgroundRefresh(summaryMinutes: alarms.summaryMinutes)
+    }
+
+    /// Alarm value: its own basis (total / spot, with / without VAT), independent of the display basis.
+    func alarmValue(_ p: PricePoint) -> Double {
+        var s = settings; s.totalCost = alarms.basisTotal; s.includeVAT = alarms.basisVAT
+        return s.value(p.date, spot: p.spot)
+    }
+    var alarmBasisText: String { "\(alarms.basisTotal ? "total cost" : "spot") \(alarms.basisVAT ? "incl." : "excl.") VAT" }
 
     // MARK: derived values
     func price(_ p: PricePoint) -> Double { settings.value(p.date, spot: p.spot) }

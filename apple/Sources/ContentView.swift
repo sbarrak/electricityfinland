@@ -15,6 +15,7 @@ struct ContentView: View {
         TabView {
             NowView().tabItem { Label("Now", systemImage: "bolt.fill") }
             ChartView().tabItem { Label("Prices", systemImage: "chart.bar.fill") }
+            AlertsView().tabItem { Label("Alerts", systemImage: "bell.fill") }
             SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
         }
     }
@@ -154,6 +155,49 @@ struct SettingsView: View {
             #if os(iOS)
                 .keyboardType(.decimalPad)
             #endif
+        }
+    }
+}
+
+struct AlertsView: View {
+    @EnvironmentObject var store: PriceStore
+    @State private var denied = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Notifications", isOn: Binding(
+                        get: { store.alarms.notificationsOn },
+                        set: { on in
+                            if on { Task { let ok = await Notifier.shared.requestPermission(); denied = !ok; store.alarms.notificationsOn = ok } }
+                            else { store.alarms.notificationsOn = false }
+                        }))
+                    if denied { Text("Notifications are turned off for this app in system settings.").font(.footnote).foregroundStyle(.red) }
+                }
+                Section("Alarms") {
+                    Toggle("Above high limit (\(fmt(store.settings.highLimit)) c/kWh)", isOn: $store.alarms.highOn)
+                    Toggle("Below low limit (\(fmt(store.settings.lowLimit)) c/kWh)", isOn: $store.alarms.lowOn)
+                    Picker("Notify", selection: $store.alarms.leadMinutes) {
+                        Text("At the start").tag(0); Text("15 min before").tag(15)
+                        Text("30 min before").tag(30); Text("1 h before").tag(60)
+                    }
+                    Picker("Compare on", selection: $store.alarms.basisTotal) { Text("Total cost").tag(true); Text("Spot").tag(false) }
+                    Toggle("Incl. VAT", isOn: $store.alarms.basisVAT)
+                }
+                Section("Daily summary") {
+                    Toggle("Tomorrow's prices", isOn: $store.alarms.summaryOn)
+                    DatePicker("Not before", selection: Binding(
+                        get: { Finland.calendar.date(bySettingHour: store.alarms.summaryMinutes / 60, minute: store.alarms.summaryMinutes % 60, second: 0, of: Date())! },
+                        set: { let c = Finland.calendar.dateComponents([.hour, .minute], from: $0); store.alarms.summaryMinutes = (c.hour ?? 14) * 60 + (c.minute ?? 25) }),
+                        displayedComponents: .hourAndMinute)
+                }
+                Section {
+                    Text("Alarms for published prices are scheduled with the system and fire even when the app is closed. Tomorrow's prices (out at 14:15) are fetched when the app opens, every 5 minutes while it is open, and on iPhone by a background refresh that iOS runs around the send time but not at an exact moment. On a Mac, keep the app open (e.g. add it to Login Items) for new prices.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Alerts")
         }
     }
 }

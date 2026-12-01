@@ -23,3 +23,24 @@ final class PricingTests: XCTestCase {
         XCTAssertEqual(s.value(Date(), spot: 7), 7, accuracy: 1e-9)
     }
 }
+
+final class AlarmTests: XCTestCase {
+    func d(_ m: Int) -> Date { Date(timeIntervalSince1970: 1_800_000_000 + Double(m) * 60) }
+    func testGroupsConsecutiveHighAndLow() {
+        let v: [(date: Date, value: Double)] = [(d(0), 5), (d(15), 25), (d(30), 30), (d(45), 5), (d(60), 1), (d(75), 25)]
+        let p = Alarms.periods(v, step: 900, high: 20, low: 2)
+        XCTAssertEqual(p.count, 3)
+        XCTAssertEqual(p[0], AlarmPeriod(kind: .high, start: d(15), end: d(45), extreme: 30))
+        XCTAssertEqual(p[1].kind, .low); XCTAssertEqual(p[1].extreme, 1)
+        XCTAssertEqual(p[2].start, d(75))
+    }
+    func testGapSplitsPeriods() {
+        let v: [(date: Date, value: Double)] = [(d(0), 25), (d(120), 25)]
+        XCTAssertEqual(Alarms.periods(v, step: 900, high: 20, low: nil).count, 2)
+    }
+    func testLimitComparedAsShown() {
+        let v: [(date: Date, value: Double)] = [(d(0), 19.996)]   // shows as 20.00
+        XCTAssertEqual(Alarms.periods(v, step: 900, high: 20, low: nil).count, 1)
+    }
+    func testDuration() { XCTAssertEqual(Alarms.duration(3 * 3600 + 900), "3 h 15 min") }
+}

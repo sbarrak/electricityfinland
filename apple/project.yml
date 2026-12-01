@@ -16,15 +16,19 @@ targets:
     type: application
     supportedDestinations: [iOS, macOS]
     sources: [Sources]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Electricity Finland
+        LSApplicationCategoryType: public.app-category.utilities
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [fi.electricityfinland.refresh]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: fi.electricityfinland.app
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Electricity Finland
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        GENERATE_INFOPLIST_FILE: NO
         ENABLE_APP_SANDBOX: YES
         ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
   ElectricityFinlandTests:
