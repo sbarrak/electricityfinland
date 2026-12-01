@@ -41,6 +41,8 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: fi.electricityfinland.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ElectricityFinland.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ElectricityFinland"
+        BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:
   ElectricityFinland:
     build:
