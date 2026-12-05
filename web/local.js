@@ -11,7 +11,7 @@
   const DEFAULTS = {
     vat: 25.5, margin: 0, transfer_day: 0, transfer_night: 0, night_start: 22, night_end: 7, tax: 2.827, other: 0,
     monthly_provider: 0, monthly_transfer: 0, monthly_kwh: 0, spread_monthly: false,
-    alarm_basis: 'total', alarm_vat: true, high_on: true, high: 20, low_on: true, low: 2, summary_on: true, extra_time_1: '14:25', extra_time_2: '', extra_time_3: '', sched_v2: false, ...MSG_DEFAULTS,
+    alarm_basis: 'total', alarm_vat: true, high_on: true, high: 20, low_on: true, low: 2, summary_on: true, tomorrow_on: true, extra_time_1: '14:25', extra_time_2: '', extra_time_3: '', sched_v2: false, ...MSG_DEFAULTS,
     wa_on: true, email_on: true, recipients: [], alerts_v2: false, wx_place: 'Helsinki', wx_lat: 60.1699, wx_lon: 24.9384, price_color: '', ui_layout: 'signal',
     ejs_service: '', ejs_template: '', ejs_key: '', fingrid_key: '',
   };
@@ -192,7 +192,7 @@
 
   // ---- when messages are sent. Mirrors due_messages() in app/main.py: up to 3 send times (14:25 as standard), each with
   // the prices from that time to the same time tomorrow, that hour included; hours not published yet are forecast estimates.
-  function periodMessage(s, a, b, list = rows('prices', a - 3600), test = false) {  // mirrors period_message() in app/main.py
+  function periodMessage(s, a, b, list = rows('prices', a - 3600), test = false, to = null) {  // mirrors period_message() in app/main.py
     const pub = list.length ? Math.min(b, list.at(-1)[0] + 900) : a;
     let est = null, note = '';
     if (pub < b) {
@@ -200,7 +200,7 @@
       note = est.some(([t]) => t > pub - 3600 && t < b) ? `Prices from ${daystamp(pub)} are not published yet: the hours from then on are estimates (forecast).`
         : `Prices after ${daystamp(pub)} are not published yet.`;
     }
-    return composeMessage(s, list, a, pub, { test, note, est, estEnd: b });
+    return composeMessage(s, list, a, pub, { test, note, est, estEnd: b, to });
   }
   const GRACE = 3 * 3600, PARTIAL_AFTER = 90 * 60, RETRY_AFTER = 300, MAX_TRIES = 4;
   const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -233,7 +233,17 @@
       const msg = periodMessage(s, a, b, list);
       if (msg) out.push({ slot, key, time: t, msg });
     }
-    return out;
+    return out.concat(tomorrowMessage(s));
+  }
+  function tomorrowMessage(s) {  // mirrors tomorrow_message() in app/main.py: tomorrow's 00:00-23:59 once all of it is stored, from 14:20
+    const n = new Date();
+    if (!s.tomorrow_on || n.getHours() * 60 + n.getMinutes() < FETCH_AT) return [];
+    const slot = 'tomorrow', key = isoDay(midnight(1)), tr = get('tries_' + slot, {});
+    if (get('sent_' + slot) === key || (tr.key === key && (tr.n >= MAX_TRIES || now() - tr.at < RETRY_AFTER))) return [];
+    const a = midnight(1) / 1000, b = midnight(2) / 1000, list = rows('prices', a - 3600);
+    if (!list.length || list.at(-1)[0] < b - 3600) return [];  // the whole day is not stored yet
+    const msg = periodMessage(s, a, b, list, false, b - 60);
+    return msg ? [{ slot, key, time: "tomorrow's prices", msg }] : [];
   }
   function recordSend(due, out) {  // delivered to someone = done; only failures = try again later; nobody to send to = tried again until the grace period ends
     const ok = Object.values(out).some(sentOk), bad = Object.entries(out).filter(([k, v]) => k !== 'info' && !sentOk(v) && !skipped(v));
@@ -241,7 +251,7 @@
     else if (bad.length) { const tr = get('tries_' + due.slot, {}); put('tries_' + due.slot, { key: due.key, at: now(), n: (tr.key === due.key ? tr.n : 0) + 1 }); console.warn('message not delivered, will try again', bad); }
     if (ok || bad.length) put('last_send', { at: Math.floor(now()), time: due.time, ok: ok && !bad.length, results: out });
   }
-  const scheduleInfo = s => ({ times: scheduleTimes(s).map(x => x[1]), last: get('last_send', null),
+  const scheduleInfo = s => ({ times: scheduleTimes(s).map(x => x[1]), tomorrow: !!s.tomorrow_on, last: get('last_send', null),
     wa: s.recipients.filter(r => r.phone && r.apikey).length, email: s.ejs_service && s.ejs_template && s.ejs_key ? s.recipients.filter(r => r.email).length : 0 });
 
   const last = { p: 0, f: 0, w: 0, h: 0 };

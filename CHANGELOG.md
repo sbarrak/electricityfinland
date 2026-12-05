@@ -2,6 +2,9 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+- As soon as tomorrow's prices are fetched (about 14:20), they are sent once, 00:00–23:59, by email and WhatsApp to every recipient. On by default; switch it off in Settings → Schedule.
+
 ## [1.0.2] - 2026-12-01
 - Explore chart: temperature axis labels blue at or below 0 °C, red above; the °C title in the text colour.
 - Readout box above the bars (Explore and Now): three fixed lines (time, price, weather) that fit a phone screen.

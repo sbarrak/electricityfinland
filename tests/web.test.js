@@ -88,7 +88,7 @@ test('temperature gradient never gets a NaN colour stop (Safari: "The provided v
 
 test('changed page files have a new cache-busting version', () => {
   const h = web('index.html');
-  assert.match(h, /costs\.js\?v=14/); assert.match(h, /app\.js\?v=32/); assert.match(h, /home\.js\?v=3/); assert.match(h, /style\.css\?v=22/); assert.match(h, /layout\.css\?v=3/);
+  assert.match(h, /costs\.js\?v=15/); assert.match(h, /app\.js\?v=33/); assert.match(h, /home\.js\?v=3/); assert.match(h, /style\.css\?v=22/); assert.match(h, /layout\.css\?v=3/);
 });
 
 test('no built-in 14:00 message: 14:25 is a removable default, tomorrow is fetched from 14:20', () => {
@@ -102,4 +102,11 @@ test('no built-in 14:00 message: 14:25 is a removable default, tomorrow is fetch
 test('prices are fetched only while missing, estimates every hour', () => {
   const l = web('local.js');
   assert.match(l, /if \(missing && t - last\.p > 300\)/); assert.match(l, /t - last\.f > 3600\) \{ last\.f = t; await track\('forecast', fetchForecasts\)/);
+});
+
+test("tomorrow's prices (00:00-23:59) are sent once fetched, in the server and in standalone mode", () => {
+  const l = web('local.js');
+  assert.match(l, /tomorrow_on: true/); assert.match(l, /function tomorrowMessage/); assert.match(l, /periodMessage\(s, a, b, list, false, b - 60\)/);
+  assert.match(web('costs.js'), /to: daystamp\(to \?\? b\)/);
+  assert.match(web('app.js'), /'tomorrow_on'/);
 });
