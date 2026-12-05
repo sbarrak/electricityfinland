@@ -41,7 +41,8 @@ DEFAULTS = {
     "night_start": 22, "night_end": 7, "tax": 2.827, "other": 0.0,
     "monthly_provider": 0.0, "monthly_transfer": 0.0, "monthly_kwh": 0.0, "spread_monthly": False,
     "alarm_basis": "total", "alarm_vat": True, "high_on": True, "high": 20.0, "low_on": True, "low": 2.0,
-    "summary_on": True, "extra_time_1": "14:25", "extra_time_2": "", "extra_time_3": "",  # send times "HH:MM", empty = off
+    "summary_on": True, "tomorrow_on": True,  # tomorrow_on: send tomorrow's 00:00-23:59 prices as soon as they are fetched
+    "extra_time_1": "14:25", "extra_time_2": "", "extra_time_3": "",  # send times "HH:MM", empty = off
     "sched_v2": False,  # one-time: the former built-in 2 pm message became the removable 14:25 send time
     "wa_on": True, "email_on": True, "recipients": [], "alerts_v2": False,  # alerts_v2: one-time switch-on of limits/channels done
     "wx_place": "Helsinki", "wx_lat": 60.1699, "wx_lon": 24.9384,  # weather under the chart (a place in Finland)
@@ -516,7 +517,7 @@ KEY = {"high": "above upper limit", "low": "below lower limit"}
 BOLD = {"title", "alert_high", "alert_low", "row_high", "row_low"}
 
 
-def compose(s, rows, a, b, test=False, note="", est=None, est_end=None):
+def compose(s, rows, a, b, test=False, note="", est=None, est_end=None, to=None):
     """The message for the prices a..b (seconds), or None without any price in that period. est: forecast rows, listed as
     estimates for b..est_end after the hourly prices (the summary and the limits use only the published prices a..b).
     Always: a summary and the hourly prices. A high / low limit that is switched on and crossed adds one line for every
@@ -545,7 +546,7 @@ def compose(s, rows, a, b, test=False, note="", est=None, est_end=None):
         tot = sum(h["end"] - h["t"] for h in hours)
         lo, hi = min(hours, key=lambda h: h["p"]), max(hours, key=lambda h: h["p"])
         d = datetime.fromtimestamp(a, TZ)
-        text = fill(s["msg_summary"], {"from": daystamp(a), "to": daystamp(b), "avg": f"{sum(h['p'] * (h['end'] - h['t']) for h in hours) / tot:.2f}",
+        text = fill(s["msg_summary"], {"from": daystamp(a), "to": daystamp(b if to is None else to), "avg": f"{sum(h['p'] * (h['end'] - h['t']) for h in hours) / tot:.2f}",
                                        "min": f"{lo['p']:.2f}", "min_time": daystamp(lo["t"]), "max": f"{hi['p']:.2f}",
                                        "max_time": daystamp(hi["t"]), "basis": basis(s), "weekday": WEEKDAYS[d.weekday()],
                                        "date": d.strftime("%d.%m.")})
@@ -584,7 +585,7 @@ def compose(s, rows, a, b, test=False, note="", est=None, est_end=None):
             "html": render_html(sections), "alert": bool(spans)}
 
 
-def period_message(s, a, b, rows=None, test=False):
+def period_message(s, a, b, rows=None, test=False, to=None):
     """compose() for a..b: the published prices, and forecast estimates for the hours that are not published yet."""
     if rows is None:
         rows = db.execute("SELECT ts, spot FROM prices WHERE ts>=? ORDER BY ts", (a - 3600,)).fetchall()
@@ -595,7 +596,7 @@ def period_message(s, a, b, rows=None, test=False):
             note = f"Prices from {daystamp(pub)} are not published yet: the hours from then on are estimates (forecast)."
         else:
             note = f"Prices after {daystamp(pub)} are not published yet."
-    return compose(s, rows, a, pub, test=test, note=note, est=est, est_end=b)
+    return compose(s, rows, a, pub, test=test, note=note, est=est, est_end=b, to=to)
 
 
 def render_html(sections):
@@ -628,7 +629,7 @@ def schedule_times(s):
 
 
 def sent_key(uid, slot):
-    return f"extra_sent:{uid}:{slot[6:]}"
+    return f"extra_sent:{uid}:{slot.split(':')[-1]}"  # "extra:0" -> 0, "tomorrow" -> tomorrow
 
 
 def due_messages(s, uid):
@@ -658,7 +659,27 @@ def due_messages(s, uid):
             msg = period_message(s, a, b, rows)
             if msg:
                 out.append({"slot": slot, "key": key, "time": t, "msg": msg})
-    return out
+    return out + tomorrow_message(s, uid, now)
+
+
+def tomorrow_message(s, uid, now=None):
+    """Tomorrow's prices, 00:00-23:59, as soon as they are all stored (released 14:15, fetched from 14:20): [{"slot", "key", "msg"}], at
+    most once per day, for every recipient. Waits until the whole day is there, sends nothing after midnight (then it is today)."""
+    now = now or datetime.now(TZ)
+    if not s.get("tomorrow_on") or (now.hour, now.minute) < FETCH_AT:
+        return []
+    day = now.date() + timedelta(days=1)
+    key = day.isoformat()
+    tr = kv_get(f"tries:{uid}:tomorrow") or {}
+    if kv_get(sent_key(uid, "tomorrow")) == key or (tr.get("key") == key and (tr["n"] >= MAX_TRIES or time.time() - tr["at"] < RETRY_AFTER)):
+        return []
+    a = int(datetime.combine(day, datetime.min.time(), TZ).timestamp())
+    b = int(datetime.combine(day + timedelta(days=1), datetime.min.time(), TZ).timestamp())  # next midnight (a day is 23-25 h at DST changes)
+    rows = db.execute("SELECT ts, spot FROM prices WHERE ts>=? ORDER BY ts", (a - 3600,)).fetchall()
+    if not rows or rows[-1][0] < b - 3600:  # the whole day is not stored yet: wait for the next fetch
+        return []
+    msg = period_message(s, a, b, rows, to=b - 60)  # "to" reads 23:59
+    return [{"slot": "tomorrow", "key": key, "time": "tomorrow's prices", "msg": msg}] if msg else []
 
 
 def record_send(uid, due, out):
@@ -678,7 +699,7 @@ def record_send(uid, due, out):
 
 def schedule_info(uid, s):
     """For the page: what is scheduled, who would get it, and how the last scheduled message went."""
-    return {"times": [t for _, t in schedule_times(s)], "last": kv_get(f"last_send:{uid}"),
+    return {"times": [t for _, t in schedule_times(s)], "tomorrow": bool(s["tomorrow_on"]), "last": kv_get(f"last_send:{uid}"),
             "wa": sum(1 for r in s["recipients"] if r["phone"] and r["apikey"]),
             "email": sum(1 for r in s["recipients"] if r["email"]) if s["smtp_host"] else 0}
 

@@ -94,7 +94,7 @@ function hourlyPrices(s, rows, a, b) {
 // b..estEnd after the hourly prices (the summary and the limits use only the published prices a..b).
 // Returns {subject, wa (WhatsApp, *bold*), text (plain)}. Mirrors compose() in app/main.py.
 const EST_HEADING = 'Estimates (forecast, not published yet)';
-function composeMessage(s, rows, a, b, { test = false, note = '', est = null, estEnd = null } = {}) {
+function composeMessage(s, rows, a, b, { test = false, note = '', est = null, estEnd = null, to = null } = {}) {
   const hours = hourlyPrices(s, rows, a, b);
   if (!hours.length) return null;
   const hit = { high: p => p >= s.high, low: p => p <= s.low }, MARK = { high: '⬆️', low: '⬇️' };
@@ -113,7 +113,7 @@ function composeMessage(s, rows, a, b, { test = false, note = '', est = null, es
   if (s.summary_on) {
     const tot = hours.reduce((n, h) => n + h.end - h.t, 0), lo = hours.reduce((x, y) => y.p < x.p ? y : x), hi = hours.reduce((x, y) => y.p > x.p ? y : x);
     const d0 = windowFields(s, 'high', { start: a, end: a, ps: [[0, 1]] });
-    const text = fillTemplate(s.msg_summary, { from: daystamp(a), to: daystamp(b), avg: (hours.reduce((n, h) => n + h.p * (h.end - h.t), 0) / tot).toFixed(2),
+    const text = fillTemplate(s.msg_summary, { from: daystamp(a), to: daystamp(to ?? b), avg: (hours.reduce((n, h) => n + h.p * (h.end - h.t), 0) / tot).toFixed(2),
       min: lo.p.toFixed(2), min_time: daystamp(lo.t), max: hi.p.toFixed(2), max_time: daystamp(hi.t), basis: alarmBasis(s), weekday: d0.weekday, date: d0.date });
     sections.push(text.split('\n').map((ln, i) => [i ? 'text' : 'title', ln]));
   }
