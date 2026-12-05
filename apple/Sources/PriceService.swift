@@ -35,7 +35,14 @@ final class PriceStore: ObservableObject {
         }
     }
 
+    @Published var messages: MessageSettings {
+        didSet { if let d = try? JSONEncoder().encode(messages) { UserDefaults.standard.set(d, forKey: "messages") } }
+    }
+
     init() {
+        if let d = UserDefaults.standard.data(forKey: "messages"), let m = try? JSONDecoder().decode(MessageSettings.self, from: d) {
+            messages = m
+        } else { messages = MessageSettings() }
         if let d = UserDefaults.standard.data(forKey: "place"), let p = try? JSONDecoder().decode(Place.self, from: d) { place = p } else { place = Place() }
         if let d = UserDefaults.standard.data(forKey: "alarms"), let a = try? JSONDecoder().decode(AlarmSettings.self, from: d) {
             alarms = a
@@ -105,6 +112,7 @@ final class PriceStore: ObservableObject {
     func applyAlarms() async {
         await Notifier.shared.reschedule(store: self)
         await Notifier.shared.sendSummaryIfDue(store: self)
+        await Messenger.shared.run(store: self)
         Notifier.shared.scheduleBackgroundRefresh(summaryMinutes: alarms.summaryMinutes)
     }
 
@@ -114,6 +122,29 @@ final class PriceStore: ObservableObject {
         return s.value(p.date, spot: p.spot)
     }
     var alarmBasisText: String { "\(alarms.basisTotal ? "total cost" : "spot") \(alarms.basisVAT ? "incl." : "excl.") VAT" }
+
+    // MARK: scheduled messages (WhatsApp / email)
+    var publishedSlots: [Slot] { points.filter { !$0.isForecast }.map { Slot(t: $0.date.timeIntervalSince1970, v: $0.spot) } }
+    var forecastSlots: [Slot] { points.filter { $0.isForecast }.map { Slot(t: $0.date.timeIntervalSince1970, v: $0.spot) } }
+
+    /// The alarm limits, price basis and message texts, for composing a message.
+    func msgContext() -> MsgContext {
+        var c = MsgContext()
+        c.highOn = alarms.highOn; c.lowOn = alarms.lowOn
+        c.high = settings.highLimit; c.low = settings.lowLimit
+        c.summaryOn = messages.summaryOn
+        func text(_ t: String, _ d: String) -> String { t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? d : t }
+        c.msgHigh = text(messages.msgHigh, Msg.highDefault)
+        c.msgLow = text(messages.msgLow, Msg.lowDefault)
+        c.msgSummary = text(messages.msgSummary, Msg.summaryDefault)
+        c.basis = alarmBasisText
+        let s = settings, total = alarms.basisTotal, vat = alarms.basisVAT
+        c.value = { ts, spot in
+            var x = s; x.totalCost = total; x.includeVAT = vat
+            return x.value(Date(timeIntervalSince1970: ts), spot: spot)
+        }
+        return c
+    }
 
     // MARK: derived values
     func price(_ p: PricePoint) -> Double { settings.value(p.date, spot: p.spot) }
