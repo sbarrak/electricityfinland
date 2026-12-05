@@ -7,7 +7,7 @@ sources as the web app's standalone mode, so no server is needed.
 - **Prices**: Swift Charts bar chart, red / green limits, orange = estimate (not published yet)
 - **Weather and wind**: weather now and the next 24 h (Open-Meteo, place of your choice), wind power forecast (MW) and temperature under the price chart, and a readout line when you touch or hover the chart
 - **Price breakdown** (touch a bar) and **What would it cost?** (kWh + run time or presets: now vs cheapest vs most expensive start)
-- **Alerts**: local notifications before price periods above / below your limits, plus a daily summary of tomorrow's prices
+- **Alerts**: local notifications before price periods above / below your limits, plus, once all of tomorrow's prices are fetched, a notification with tomorrow's prices 00:00–23:59 (summary and every hour)
 - **Settings**: VAT, margin, transfer (day / night), tax, limits — same price formula as `web/costs.js`
 
 ## Build (on a Mac with Xcode 15+)
