@@ -3,6 +3,7 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
+- Apple app: the tomorrow's-prices notification waits until all of tomorrow is stored and lists every hour, 00:00–23:59.
 - As soon as tomorrow's prices are fetched (about 14:20), they are sent once, 00:00–23:59, by email and WhatsApp to every recipient. On by default; switch it off in Settings → Schedule.
 
 ## [1.0.2] - 2026-12-01

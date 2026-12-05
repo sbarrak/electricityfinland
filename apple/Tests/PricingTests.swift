@@ -42,6 +42,17 @@ final class AlarmTests: XCTestCase {
         let v: [(date: Date, value: Double)] = [(d(0), 19.996)]   // shows as 20.00
         XCTAssertEqual(Alarms.periods(v, step: 900, high: 20, low: nil).count, 1)
     }
+    func testDayMessageListsEveryHourAndAveragesQuarters() {
+        let start = Finland.calendar.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000))
+        let v = (0..<8).map { (date: start.addingTimeInterval(Double($0) * 900), value: Double($0 < 4 ? 2 : 6)) }
+        let m = Alarms.dayMessage(v, basis: "total")!
+        XCTAssertTrue(m.contains("00:00  2.00")); XCTAssertTrue(m.contains("01:00  6.00")); XCTAssertTrue(m.contains("lowest"))
+    }
+    func testCoversDayNeedsTheLastHour() {
+        let s = Finland.calendar.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000)), e = s.addingTimeInterval(86400)
+        XCTAssertTrue(Alarms.coversDay(first: s, last: e.addingTimeInterval(-900), start: s, end: e))
+        XCTAssertFalse(Alarms.coversDay(first: s, last: s.addingTimeInterval(12 * 3600), start: s, end: e))
+    }
     func testDuration() { XCTAssertEqual(Alarms.duration(3 * 3600 + 900), "3 h 15 min") }
 }
 
