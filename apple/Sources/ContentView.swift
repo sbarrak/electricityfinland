@@ -9,210 +9,55 @@ func dayTime(_ d: Date) -> String {
     let f = DateFormatter(); f.timeZone = Finland.tz; f.dateFormat = "EEE d.M. HH:mm"; return f.string(from: d)
 }
 
+enum AppLayout: String, CaseIterable, Identifiable {
+    case signal = "Signal", studio = "Studio", calm = "Calm"
+    var id: String { rawValue }
+    var blurb: String {
+        switch self {
+        case .signal: return "Today as a 24-hour dial, the price now and the cheapest hours."
+        case .studio: return "A workspace with a sidebar, key numbers and the chart with its breakdown."
+        case .calm: return "The price now in large type, the day's bars and five facts."
+        }
+    }
+}
+
+enum AppSection: String, CaseIterable, Identifiable {
+    case now = "Now", prices = "Prices", alerts = "Alerts", settings = "Settings"
+    var id: String { rawValue }
+    var icon: String { ["bolt.fill", "chart.bar.fill", "bell.fill", "gearshape"][AppSection.allCases.firstIndex(of: self)!] }
+}
+
 struct ContentView: View {
-    @EnvironmentObject var store: PriceStore
+    @AppStorage("layout") private var layoutRaw = AppLayout.signal.rawValue
+    @State private var section: AppSection? = .now
     var body: some View {
-        TabView {
-            NowView().tabItem { Label("Now", systemImage: "bolt.fill") }
-            ChartView().tabItem { Label("Prices", systemImage: "chart.bar.fill") }
-            AlertsView().tabItem { Label("Alerts", systemImage: "bell.fill") }
-            SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
-        }
-    }
-}
-
-func barColor(_ v: Double, _ s: CostSettings, forecast: Bool) -> Color {
-    if v >= s.highLimit { return .red }
-    if v <= s.lowLimit { return .green }
-    return forecast ? .orange.opacity(0.6) : .accentColor
-}
-
-struct NowView: View {
-    @EnvironmentObject var store: PriceStore
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if let e = store.error { Text(e).font(.footnote).foregroundStyle(.red) }
-                    if let c = store.current {
-                        let v = store.price(c)
-                        VStack(alignment: .leading) {
-                            Text("Price now").font(.subheadline).foregroundStyle(.secondary)
-                            Text("\(fmt(v)) c/kWh").font(.system(size: 52, weight: .bold, design: .rounded))
-                                .foregroundStyle(barColor(v, store.settings, forecast: false))
-                            Text(v >= store.settings.highLimit ? "Expensive right now" :
-                                 v <= store.settings.lowLimit ? "Cheap right now" : "Normal price")
-                                .foregroundStyle(.secondary)
-                        }
-                    } else if store.loading { ProgressView() }
-                    stats(title: "Today", points: store.day(0))
-                    stats(title: "Tomorrow", points: store.day(1))
-                    weatherCard
-                    NavigationLink { CostCalculatorView() } label: {
-                        HStack { Label("What would it cost?", systemImage: "washer"); Spacer(); Image(systemName: "chevron.right") }
-                            .padding().background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
-                    }.buttonStyle(.plain)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Cheapest windows ahead").font(.headline)
-                        ForEach([1, 3, 6], id: \.self) { h in
-                            if let w = store.cheapestWindow(hours: h) {
-                                HStack { Text("\(h) h"); Spacer(); Text(dayTime(w.start)); Text("\(fmt(w.avg)) c").bold() }
-                            }
-                        }
-                    }
-                    .padding().background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
-                    if let u = store.updated { Text("Updated \(hhmm(u))").font(.caption).foregroundStyle(.secondary) }
-                }
-                .padding()
-            }
-            .navigationTitle("Electricity Finland")
-            .refreshable { await store.refresh() }
-            .toolbar { ToolbarItem { Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") } } }
-        }
-    }
-
-    @ViewBuilder var weatherCard: some View {
-        if let w = store.weatherAt(Date()) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Weather · \(store.place.name)").font(.headline)
-                HStack(spacing: 14) {
-                    Image(systemName: w.symbol).font(.largeTitle).symbolRenderingMode(.multicolor)
-                    VStack(alignment: .leading) {
-                        Text("\(Int(w.temp.rounded())) °C · \(w.words)").font(.title3.bold())
-                        Text(String(format: "Wind %.1f m/s", w.wind) + (store.windMWAt(Date()).map { String(format: " · wind power %.0f MW", $0) } ?? ""))
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) {
-                        ForEach(0..<24, id: \.self) { i in
-                            let t = WeatherAPI.hourFloor(Date()).addingTimeInterval(Double(i + 1) * 3600)
-                            if let h = store.weatherAt(t) {
-                                VStack(spacing: 4) {
-                                    Text(hhmm(t)).font(.caption2).foregroundStyle(.secondary)
-                                    Image(systemName: h.symbol).symbolRenderingMode(.multicolor)
-                                    Text("\(Int(h.temp.rounded()))°").font(.caption.bold())
-                                    Text(String(format: "%.0f m/s", h.wind)).font(.caption2).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
+        if layoutRaw == AppLayout.studio.rawValue {
+            NavigationSplitView {
+                List(AppSection.allCases, selection: $section) { Label($0.rawValue, systemImage: $0.icon).tag(Optional($0)) }
+                    .navigationTitle("Electricity Finland")
+            } detail: {
+                switch section ?? .now {
+                case .now: NowView()
+                case .prices: ChartView()
+                case .alerts: AlertsView()
+                case .settings: SettingsView()
                 }
             }
-            .padding().frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
-        }
-    }
-
-    @ViewBuilder func stats(title: String, points: [PricePoint]) -> some View {
-        let vs = points.map(store.price)
-        VStack(alignment: .leading, spacing: 4) {
-            HStack { Text(title).font(.headline); if points.first?.isForecast == true { Text("estimate").font(.caption).foregroundStyle(.orange) } }
-            if vs.isEmpty { Text("Not published yet").foregroundStyle(.secondary) } else {
-                HStack {
-                    stat("Average", vs.reduce(0, +) / Double(vs.count))
-                    stat("Lowest", vs.min()!); stat("Highest", vs.max()!)
-                }
+        } else {
+            TabView {
+                NowView().tabItem { Label("Now", systemImage: "bolt.fill") }
+                ChartView().tabItem { Label("Prices", systemImage: "chart.bar.fill") }
+                AlertsView().tabItem { Label("Alerts", systemImage: "bell.fill") }
+                SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
             }
-        }
-        .padding().frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
-    }
-    func stat(_ n: String, _ v: Double) -> some View {
-        VStack(alignment: .leading) { Text(n).font(.caption).foregroundStyle(.secondary); Text(fmt(v)).font(.title3.bold()) }
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-struct ChartView: View {
-    @EnvironmentObject var store: PriceStore
-    @State private var span = 1   // 0 today, 1 today+tomorrow, 2 all
-    @AppStorage("showWind") private var showWind = true
-    @AppStorage("showTemp") private var showTemp = true
-    @State private var selected: Date?
-
-    var shown: [PricePoint] {
-        switch span {
-        case 0: return store.day(0)
-        case 1: return store.day(0) + store.day(1)
-        default: return store.points.filter { $0.date >= Calendar.current.startOfDay(for: Date()) }
-        }
-    }
-    var domain: ClosedRange<Date> {
-        (shown.first?.date ?? Date())...((shown.last?.date ?? Date()).addingTimeInterval(store.stepSeconds))
-    }
-    /// One weather sample per hour in view.
-    var hours: [Date] {
-        guard let a = shown.first?.date, let b = shown.last?.date else { return [] }
-        var out: [Date] = [], t = WeatherAPI.hourFloor(a)
-        while t <= b { out.append(t); t = t.addingTimeInterval(3600) }
-        return out
-    }
-    var selectedPoint: PricePoint? {
-        guard let t = selected else { return nil }
-        return shown.min(by: { abs($0.date.timeIntervalSince(t)) < abs($1.date.timeIntervalSince(t)) })
-    }
-    var readout: String {
-        let t = selected ?? Date()
-        guard let p = shown.min(by: { abs($0.date.timeIntervalSince(t)) < abs($1.date.timeIntervalSince(t)) }) else { return " " }
-        var parts = [dayTime(p.date), "\(fmt(store.price(p))) c/kWh" + (p.isForecast ? " (estimate)" : "")]
-        if let w = store.windMWAt(p.date) { parts.append(String(format: "wind %.0f MW", w)) }
-        if let h = store.weatherAt(p.date) { parts.append("\(Int(h.temp.rounded())) °C \(h.words), \(String(format: "%.0f", h.wind)) m/s") }
-        return parts.joined(separator: " · ")
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 8) {
-                Picker("Span", selection: $span) {
-                    Text("Today").tag(0); Text("+ Tomorrow").tag(1); Text("Week").tag(2)
-                }.pickerStyle(.segmented).padding(.horizontal)
-                Text(readout).font(.footnote).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
-                if let p = selectedPoint { BreakdownView(point: p).padding(.horizontal) }
-                Chart {
-                    ForEach(shown) { p in
-                        let v = store.price(p)
-                        BarMark(x: .value("Time", p.date, unit: .minute, calendar: Finland.calendar),
-                                y: .value("c/kWh", v), width: .automatic)
-                            .foregroundStyle(barColor(v, store.settings, forecast: p.isForecast))
-                    }
-                    RuleMark(y: .value("High", store.settings.highLimit)).foregroundStyle(.red.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
-                    RuleMark(y: .value("Low", store.settings.lowLimit)).foregroundStyle(.green.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
-                    RuleMark(x: .value("Now", Date())).foregroundStyle(.secondary)
-                    if let s = selected { RuleMark(x: .value("Selected", s)).foregroundStyle(.primary.opacity(0.4)) }
-                }
-                .chartXScale(domain: domain)
-                .chartXSelection(value: $selected)
-                .chartYAxisLabel("c/kWh")
-                .padding(.horizontal)
-                if showWind {
-                    Chart(hours, id: \.self) { t in
-                        if let mw = store.windMWAt(t) {
-                            AreaMark(x: .value("Time", t), y: .value("MW", mw)).foregroundStyle(.yellow.opacity(0.5))
-                            LineMark(x: .value("Time", t), y: .value("MW", mw)).foregroundStyle(.yellow)
-                        }
-                    }
-                    .chartXScale(domain: domain).chartXAxis(.hidden).chartYAxisLabel("Wind MW").frame(height: 90).padding(.horizontal)
-                }
-                if showTemp {
-                    Chart(hours, id: \.self) { t in
-                        if let h = store.weatherAt(t) {
-                            BarMark(x: .value("Time", t, unit: .hour), y: .value("°C", h.temp))
-                                .foregroundStyle(h.temp > 0 ? Color.red : Color.blue)
-                        }
-                    }
-                    .chartXScale(domain: domain).chartXAxis(.hidden).chartYAxisLabel("°C").frame(height: 90).padding(.horizontal)
-                }
-                HStack { Toggle("Wind power", isOn: $showWind); Toggle("Temperature", isOn: $showTemp) }
-                    .toggleStyle(.switch).font(.footnote).padding(.horizontal)
-            }
-            .navigationTitle("Prices")
         }
     }
 }
 
 struct SettingsView: View {
     @EnvironmentObject var store: PriceStore
+    @AppStorage("priceColor") private var colorHex = ""
+    @AppStorage("layout") private var layoutRaw = AppLayout.signal.rawValue
     var body: some View {
         NavigationStack {
             Form {
@@ -230,6 +75,26 @@ struct SettingsView: View {
                     num("Electricity tax", $store.settings.tax)
                     num("Other", $store.settings.other)
                 }
+                Section("Layout") {
+                    Picker("Layout", selection: $layoutRaw) { ForEach(AppLayout.allCases) { Text($0.rawValue).tag($0.rawValue) } }
+                    Text((AppLayout(rawValue: layoutRaw) ?? .signal).blurb).font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Monthly fees (EUR)") {
+                    num("Provider", $store.settings.monthlyProvider)
+                    num("Transfer", $store.settings.monthlyTransfer)
+                    Toggle("Add them to the price per kWh", isOn: $store.settings.spreadMonthly)
+                    num("Use per month (kWh)", $store.settings.monthlyKwh)
+                }
+                Section("Appearance") {
+                    ColorPicker("Published price colour", selection: Binding(
+                        get: { Color(hex: colorHex) ?? .accentColor }, set: { colorHex = $0.hexString }), supportsOpacity: false)
+                    if !colorHex.isEmpty { Button("Reset colour") { colorHex = "" } }
+                }
+                Section("Wind data") {
+                    SecureField("Fingrid API key (optional)", text: Binding(get: { store.fingridKey }, set: { store.fingridKey = $0 }))
+                    Text("With a key from data.fingrid.fi, measured and forecast wind power come from Fingrid.").font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Server") { NavigationLink("Use my own server (optional)") { ServerView() } }
                 Section("Weather place") { PlacePicker() }
                 Section("Limits (c/kWh)") {
                     num("High (red)", $store.settings.highLimit)
@@ -334,6 +199,7 @@ struct BreakdownView: View {
                 row("Margin", p.margin * f); if p.other != 0 { row("Other", p.other * f) }
                 row(p.night ? "Transfer (night)" : "Transfer (day)", p.transferFee * f)
                 row("Electricity tax", p.tax * f)
+                if p.monthly != 0 { row("Monthly fees", p.monthly * f) }
             }
         }
         .font(.footnote).padding(10).frame(maxWidth: .infinity, alignment: .leading)

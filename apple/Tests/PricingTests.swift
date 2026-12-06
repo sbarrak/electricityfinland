@@ -199,3 +199,69 @@ final class MessagingTests: XCTestCase {
         XCTAssertTrue(Msg.canSend(s))
     }
 }
+
+final class ZipTests: XCTestCase {
+    func testWriteThenRead() {
+        let z = Zip.write([("a.txt", Data("hello".utf8)), ("dir/b.xml", Data("<x/>".utf8))])
+        let r = Zip.read(z)
+        XCTAssertEqual(String(data: r["a.txt"] ?? Data(), encoding: .utf8), "hello")
+        XCTAssertEqual(String(data: r["dir/b.xml"] ?? Data(), encoding: .utf8), "<x/>")
+    }
+    func testCRC() { XCTAssertEqual(Zip.crc32(Data("123456789".utf8)), 0xCBF43926) }
+    func testXlsxIsAZipWithASheet() {
+        let r = Zip.read(TableExport.xlsx(["a", "b"], [["1", "x & y"]]))
+        let sheet = String(data: r["xl/worksheets/sheet1.xml"] ?? Data(), encoding: .utf8) ?? ""
+        XCTAssertTrue(sheet.contains("<v>1.0</v>")); XCTAssertTrue(sheet.contains("x &amp; y"))
+    }
+    func testCSVQuoting() {
+        XCTAssertEqual(TableExport.csv(["a"], [["x,y"], ["q\"z"]]), "a\n\"x,y\"\n\"q\"\"z\"\n")
+    }
+}
+
+@MainActor final class SettingsCompatTests: XCTestCase {
+    func testOldSavedSettingsStillDecode() throws {
+        let old = #"{"vat":24,"margin":1,"transferDay":2,"transferNight":1,"nightStart":22,"nightEnd":7,"tax":2.8,"other":0,"highLimit":20,"lowLimit":2,"includeVAT":true,"totalCost":true}"#
+        let s = try JSONDecoder().decode(CostSettings.self, from: Data(old.utf8))
+        XCTAssertEqual(s.vat, 24); XCTAssertEqual(s.monthlyProvider, 0); XCTAssertFalse(s.spreadMonthly)
+    }
+    func testMonthlyFeesSpreadOverUse() {
+        var s = CostSettings(); s.spreadMonthly = true; s.monthlyKwh = 1000; s.monthlyProvider = 3; s.monthlyTransfer = 7; s.tax = 0
+        // 10 EUR over 1000 kWh = 1 c/kWh
+        XCTAssertEqual(s.parts(Date(), spot: 0).monthly, 1, accuracy: 1e-9)
+    }
+    func testBucketsGroupBars() {
+        let store = PriceStore()
+        let day = Finland.calendar.startOfDay(for: Date()).addingTimeInterval(-86400 * 3)
+        let pts = (0..<8).map { PricePoint(date: day.addingTimeInterval(Double($0) * 900), spot: Double($0), isForecast: false) }
+        var s = CostSettings(); s.vat = 0; s.tax = 0; s.totalCost = false; store.settings = s
+        let hourly = store.bars(pts, bucket: .hour)
+        XCTAssertEqual(hourly.count, 2)
+        XCTAssertEqual(hourly[0].value, 1.5, accuracy: 1e-9)
+        XCTAssertEqual(hourly[0].lo, 0); XCTAssertEqual(hourly[0].hi, 3)
+    }
+}
+
+final class ConsumptionImportTests: XCTestCase {
+    func testFinnishCSVWithDecimalComma() throws {
+        let csv = "Aika;Kulutus (kWh)\n1.1.2025 0:00;1,5\n1.1.2025 1:00;2,25\n"
+        let r = try ConsumptionImport.parse(Data(csv.utf8), fileName: "a.csv")
+        XCTAssertEqual(r.count, 2); XCTAssertEqual(r.values.reduce(0, +), 3.75, accuracy: 1e-9)
+        let t = ISO8601DateFormatter().date(from: "2024-12-31T22:00:00Z")!   // 00:00 Finnish time
+        XCTAssertEqual(r[Int(t.timeIntervalSince1970)] ?? -1, 1.5, accuracy: 1e-9)
+    }
+    func testDatahubISOWithProductionSkippedAndMetersAdded() throws {
+        let csv = "Metering point GSRN,Product type,Start time,Quantity,Quantity unit\n"
+            + "1,8716867000030,2025-01-01T00:00:00Z,1.0,kWh\n2,8716867000030,2025-01-01T00:00:00Z,0.5,kWh\n1,8716867000020,2025-01-01T00:00:00Z,9.0,kWh\n"
+        let r = try ConsumptionImport.parse(Data(csv.utf8), fileName: "d.csv")
+        XCTAssertEqual(r.values.reduce(0, +), 1.5, accuracy: 1e-9)
+    }
+    func testWhUnit() throws {
+        let csv = "Time,Energy (Wh)\n2025-01-01T00:00:00Z,1500\n"
+        XCTAssertEqual(try ConsumptionImport.parse(Data(csv.utf8), fileName: "w.csv").values.first ?? 0, 1.5, accuracy: 1e-9)
+    }
+    func testXlsxRoundTripThroughOurWriter() throws {
+        let x = TableExport.xlsx(["Aika", "Kulutus (kWh)"], [["1.1.2025 0:00", "2.5"], ["1.1.2025 1:00", "1"]])
+        let r = try ConsumptionImport.parse(x, fileName: "a.xlsx")
+        XCTAssertEqual(r.values.reduce(0, +), 3.5, accuracy: 1e-9)
+    }
+}
