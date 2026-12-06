@@ -138,6 +138,14 @@ struct BarsChart: View {
         return parts.isEmpty ? "" : "Average c/kWh: " + parts.joined(separator: " · ")
     }
 
+    var rangedBars: [Bar] { bars.filter { $0.lo != $0.hi } }
+    var flaggedBars: [Bar] {
+        let all = bars, s = store.settings
+        if all.count > 60 { return [] }
+        return all.filter { $0.value >= s.highLimit || $0.value <= s.lowLimit }
+    }
+    var showNow: Bool { range.contains(Date()) }
+
     func tint(_ b: Bar) -> Color { barColor(b.value, store.settings, kind: b.kind, hex: colorHex) }
     func marker(_ b: Bar) -> String { b.value >= store.settings.highLimit ? "▲" : "▼" }
     func markerColor(_ b: Bar) -> Color { b.value >= store.settings.highLimit ? .red : .green }
@@ -148,27 +156,26 @@ struct BarsChart: View {
             if let b = selectedBar, let p = pts.first(where: { $0.date == b.start }) { BreakdownView(point: p).padding(.horizontal) }
             Chart {
                 if let c = cheap3 {
-                    RectangleMark(xStart: .value("From", c.start), xEnd: .value("To", c.end)).foregroundStyle(.green.opacity(0.18))
+                    RectangleMark(xStart: .value("From", c.start), xEnd: .value("To", c.end)).foregroundStyle(Color.green.opacity(0.18))
                 }
-                let all = bars
                 if hourly {
-                    ForEach(all.filter { $0.lo != $0.hi }) { b in
+                    ForEach(rangedBars) { b in
                         BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Low", b.lo), yEnd: .value("High", b.hi))
                             .foregroundStyle(tint(b).opacity(0.25))
                     }
                 }
-                ForEach(all) { b in
+                ForEach(bars) { b in
                     BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Zero", 0), yEnd: .value("c/kWh", b.value))
                         .foregroundStyle(tint(b).opacity(b.end <= Date() ? 0.55 : 1))
                 }
-                ForEach(all.count <= 60 ? all.filter { $0.value >= store.settings.highLimit || $0.value <= store.settings.lowLimit } : []) { b in
+                ForEach(flaggedBars) { b in
                     PointMark(x: .value("Time", b.start), y: .value("c/kWh", b.value)).opacity(0)
                         .annotation(position: .top, spacing: 1) { Text(marker(b)).font(.system(size: 8)).foregroundStyle(markerColor(b)) }
                 }
-                RuleMark(y: .value("High", store.settings.highLimit)).foregroundStyle(.red.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
-                RuleMark(y: .value("Low", store.settings.lowLimit)).foregroundStyle(.green.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
-                if range.contains(Date()) { RuleMark(x: .value("Now", Date())).foregroundStyle(.secondary) }
-                if let s = selected { RuleMark(x: .value("Selected", s)).foregroundStyle(.primary.opacity(0.4)) }
+                RuleMark(y: .value("High", store.settings.highLimit)).foregroundStyle(Color.red.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
+                RuleMark(y: .value("Low", store.settings.lowLimit)).foregroundStyle(Color.green.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
+                if showNow { RuleMark(x: .value("Now", Date())).foregroundStyle(Color.secondary) }
+                if let s = selected { RuleMark(x: .value("Selected", s)).foregroundStyle(Color.primary.opacity(0.4)) }
             }
             .chartXScale(domain: domain)
             .chartXSelection(value: $selected)
