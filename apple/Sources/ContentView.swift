@@ -266,6 +266,9 @@ struct AlertsView: View {
                         }))
                     if denied { Text("Notifications are turned off for this app in system settings.").font(.footnote).foregroundStyle(.red) }
                 }
+                Section("WhatsApp and email") {
+                    NavigationLink("Messages, recipients, send times") { MessagesView() }
+                }
                 Section("Alarms") {
                     Toggle("Above high limit (\(fmt(store.settings.highLimit)) c/kWh)", isOn: $store.alarms.highOn)
                     Toggle("Below low limit (\(fmt(store.settings.lowLimit)) c/kWh)", isOn: $store.alarms.lowOn)
