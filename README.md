@@ -4,7 +4,7 @@
 
 **Know when electricity is cheap in Finland.** A free, self-hosted app that shows the Nord Pool spot price (every 15 minutes), a week-ahead estimate, wind power and the weather — and sends you a WhatsApp or email when the price is high or low.
 
-[Website](https://sbarrak.github.io/electricityfinland/) · [Full description](docs/DETAILS.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[Website](https://sbarrak.github.io/electricityfinland/) · [iPhone and Mac app](apple/README.md) · [Full description](docs/DETAILS.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 <p align="center">
   <img src="docs/img/c-signal-desktop.jpg" alt="Signal layout: today's prices as a 24-hour dial" width="720">
@@ -40,6 +40,7 @@ Open `http://<nas-ip>:8088`, log in with `admin` / `admin` and choose your own u
 
 **On your computer:** run `run.bat` (Windows) or `./run.sh` (Mac/Linux; needs Python 3.10+).
 **No install:** double-click `ElectricityFinland.html` (alarms work while the page is open).
+**iPhone, iPad and Mac:** a native app, see [apple/README.md](apple/README.md).
 
 Portainer, reverse proxy (HTTPS), WhatsApp / email setup and everything else are in the **[full description](docs/DETAILS.md)**.
 
