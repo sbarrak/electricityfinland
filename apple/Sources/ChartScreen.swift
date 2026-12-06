@@ -150,17 +150,24 @@ struct BarsChart: View {
     }
     @ChartContentBuilder func rangeMarks(_ all: [Bar]) -> some ChartContent {
         if hourly {
-            ForEach(all.filter { $0.lo != $0.hi }) { b in
-                BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Low", b.lo), yEnd: .value("High", b.hi))
-                    .foregroundStyle(tint(b).opacity(0.25))
-            }
+            ForEach(all.filter { $0.lo != $0.hi }) { b in rangeBar(b) }
         }
     }
     @ChartContentBuilder func barMarks(_ all: [Bar]) -> some ChartContent {
-        ForEach(all) { b in
-            BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Zero", 0), yEnd: .value("c/kWh", b.value))
-                .foregroundStyle(tint(b).opacity(b.end <= Date() ? 0.55 : 1))
-        }
+        ForEach(all) { b in priceBar(b) }
+    }
+    // Explicit types: BarMark(xStart:xEnd:yStart:yEnd:) with untyped .value(...) arguments is too ambiguous for the type checker.
+    func rangeBar(_ b: Bar) -> some ChartContent {
+        let x0: PlottableValue<Date> = .value("Start", b.start), x1: PlottableValue<Date> = .value("End", b.end)
+        let y0: PlottableValue<Double> = .value("Low", b.lo), y1: PlottableValue<Double> = .value("High", b.hi)
+        let c: Color = tint(b).opacity(0.25)
+        return BarMark(xStart: x0, xEnd: x1, yStart: y0, yEnd: y1).foregroundStyle(c)
+    }
+    func priceBar(_ b: Bar) -> some ChartContent {
+        let x0: PlottableValue<Date> = .value("Start", b.start), x1: PlottableValue<Date> = .value("End", b.end)
+        let y0: PlottableValue<Double> = .value("Zero", 0.0), y1: PlottableValue<Double> = .value("c/kWh", b.value)
+        let c: Color = tint(b).opacity(b.end <= Date() ? 0.55 : 1)
+        return BarMark(xStart: x0, xEnd: x1, yStart: y0, yEnd: y1).foregroundStyle(c)
     }
     func marked(_ all: [Bar]) -> [Bar] {
         guard all.count <= 60 else { return [] }
