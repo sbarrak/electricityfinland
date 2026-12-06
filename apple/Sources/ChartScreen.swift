@@ -142,58 +142,95 @@ struct BarsChart: View {
     func marker(_ b: Bar) -> String { b.value >= store.settings.highLimit ? "▲" : "▼" }
     func markerColor(_ b: Bar) -> Color { b.value >= store.settings.highLimit ? .red : .green }
 
+    // The chart is built from small pieces: one big expression made the compiler give up ("failed to produce diagnostic").
+    @ChartContentBuilder func bandMarks() -> some ChartContent {
+        if let c = cheap3 {
+            RectangleMark(xStart: .value("From", c.start), xEnd: .value("To", c.end)).foregroundStyle(Color.green.opacity(0.18))
+        }
+    }
+    @ChartContentBuilder func rangeMarks(_ all: [Bar]) -> some ChartContent {
+        if hourly {
+            ForEach(all.filter { $0.lo != $0.hi }) { b in
+                BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Low", b.lo), yEnd: .value("High", b.hi))
+                    .foregroundStyle(tint(b).opacity(0.25))
+            }
+        }
+    }
+    @ChartContentBuilder func barMarks(_ all: [Bar]) -> some ChartContent {
+        ForEach(all) { b in
+            BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Zero", 0), yEnd: .value("c/kWh", b.value))
+                .foregroundStyle(tint(b).opacity(b.end <= Date() ? 0.55 : 1))
+        }
+    }
+    func marked(_ all: [Bar]) -> [Bar] {
+        guard all.count <= 60 else { return [] }
+        return all.filter { $0.value >= store.settings.highLimit || $0.value <= store.settings.lowLimit }
+    }
+    @ChartContentBuilder func markerMarks(_ all: [Bar]) -> some ChartContent {
+        ForEach(marked(all)) { b in
+            PointMark(x: .value("Time", b.start), y: .value("c/kWh", b.value)).opacity(0)
+                .annotation(position: .top, spacing: 1) { Text(marker(b)).font(.system(size: 8)).foregroundStyle(markerColor(b)) }
+        }
+    }
+    @ChartContentBuilder func ruleMarks() -> some ChartContent {
+        RuleMark(y: .value("High", store.settings.highLimit)).foregroundStyle(Color.red.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
+        RuleMark(y: .value("Low", store.settings.lowLimit)).foregroundStyle(Color.green.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
+        if range.contains(Date()) { RuleMark(x: .value("Now", Date())).foregroundStyle(Color.secondary) }
+        if let s = selected { RuleMark(x: .value("Selected", s)).foregroundStyle(Color.primary.opacity(0.4)) }
+    }
+
+    var priceChart: some View {
+        let all = bars
+        return Chart {
+            bandMarks()
+            rangeMarks(all)
+            barMarks(all)
+            markerMarks(all)
+            ruleMarks()
+        }
+        .chartXScale(domain: domain)
+        .chartXSelection(value: $selected)
+        .chartYAxisLabel("c/kWh")
+        .padding(.horizontal)
+    }
+
+    var windChart: some View {
+        Chart(hours, id: \.self) { t in
+            if let mw = store.windMWAt(t) {
+                AreaMark(x: .value("Time", t), y: .value("MW", mw)).foregroundStyle(Color.yellow.opacity(0.5))
+                LineMark(x: .value("Time", t), y: .value("MW", mw)).foregroundStyle(Color.yellow)
+            }
+        }
+        .chartXScale(domain: domain).chartXAxis(.hidden).chartYAxisLabel("Wind MW").frame(height: 80).padding(.horizontal)
+    }
+
+    var tempChart: some View {
+        Chart(hours, id: \.self) { t in
+            if let h = store.weatherAt(t) {
+                BarMark(x: .value("Time", t, unit: .hour), y: .value("°C", h.temp)).foregroundStyle(h.temp > 0 ? Color.red : Color.blue)
+            }
+        }
+        .chartXScale(domain: domain).chartXAxis(.hidden).chartYAxisLabel("°C").frame(height: 80).padding(.horizontal)
+    }
+
+    var header: some View {
+        Text(readout).font(.footnote).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+    }
+
+    var toggles: some View {
+        HStack { Toggle("Wind", isOn: $showWind); Toggle("Temp", isOn: $showTemp); Toggle("Cheapest 3 h", isOn: $showCheap3) }
+            .toggleStyle(.switch).font(.footnote).padding(.horizontal)
+    }
+
     var body: some View {
         VStack(spacing: 6) {
-            Text(readout).font(.footnote).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+            header
             if let b = selectedBar, let p = pts.first(where: { $0.date == b.start }) { BreakdownView(point: p).padding(.horizontal) }
-            Chart {
-                if let c = cheap3 {
-                    RectangleMark(xStart: .value("From", c.start), xEnd: .value("To", c.end)).foregroundStyle(.green.opacity(0.18))
-                }
-                let all = bars
-                if hourly {
-                    ForEach(all.filter { $0.lo != $0.hi }) { b in
-                        BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Low", b.lo), yEnd: .value("High", b.hi))
-                            .foregroundStyle(tint(b).opacity(0.25))
-                    }
-                }
-                ForEach(all) { b in
-                    BarMark(xStart: .value("Start", b.start), xEnd: .value("End", b.end), yStart: .value("Zero", 0), yEnd: .value("c/kWh", b.value))
-                        .foregroundStyle(tint(b).opacity(b.end <= Date() ? 0.55 : 1))
-                }
-                ForEach(all.count <= 60 ? all.filter { $0.value >= store.settings.highLimit || $0.value <= store.settings.lowLimit } : []) { b in
-                    PointMark(x: .value("Time", b.start), y: .value("c/kWh", b.value)).opacity(0)
-                        .annotation(position: .top, spacing: 1) { Text(marker(b)).font(.system(size: 8)).foregroundStyle(markerColor(b)) }
-                }
-                RuleMark(y: .value("High", store.settings.highLimit)).foregroundStyle(.red.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
-                RuleMark(y: .value("Low", store.settings.lowLimit)).foregroundStyle(.green.opacity(0.6)).lineStyle(StrokeStyle(dash: [4]))
-                if range.contains(Date()) { RuleMark(x: .value("Now", Date())).foregroundStyle(.secondary) }
-                if let s = selected { RuleMark(x: .value("Selected", s)).foregroundStyle(.primary.opacity(0.4)) }
-            }
-            .chartXScale(domain: domain)
-            .chartXSelection(value: $selected)
-            .chartYAxisLabel("c/kWh")
-            .padding(.horizontal)
+            priceChart
             Text(averages).font(.caption).foregroundStyle(.secondary)
-            if showWind {
-                Chart(hours, id: \.self) { t in
-                    if let mw = store.windMWAt(t) {
-                        AreaMark(x: .value("Time", t), y: .value("MW", mw)).foregroundStyle(.yellow.opacity(0.5))
-                        LineMark(x: .value("Time", t), y: .value("MW", mw)).foregroundStyle(.yellow)
-                    }
-                }
-                .chartXScale(domain: domain).chartXAxis(.hidden).chartYAxisLabel("Wind MW").frame(height: 80).padding(.horizontal)
-            }
-            if showTemp {
-                Chart(hours, id: \.self) { t in
-                    if let h = store.weatherAt(t) {
-                        BarMark(x: .value("Time", t, unit: .hour), y: .value("°C", h.temp)).foregroundStyle(h.temp > 0 ? Color.red : Color.blue)
-                    }
-                }
-                .chartXScale(domain: domain).chartXAxis(.hidden).chartYAxisLabel("°C").frame(height: 80).padding(.horizontal)
-            }
-            HStack { Toggle("Wind", isOn: $showWind); Toggle("Temp", isOn: $showTemp); Toggle("Cheapest 3 h", isOn: $showCheap3) }
-                .toggleStyle(.switch).font(.footnote).padding(.horizontal)
+            if showWind { windChart }
+            if showTemp { tempChart }
+            toggles
         }
     }
 }
