@@ -131,6 +131,9 @@ struct AlertsView: View {
                         }))
                     if denied { Text("Notifications are turned off for this app in system settings.").font(.footnote).foregroundStyle(.red) }
                 }
+                Section("WhatsApp and email") {
+                    NavigationLink("Messages, recipients, send times") { MessagesView() }
+                }
                 Section("Alarms") {
                     Toggle("Above high limit (\(fmt(store.settings.highLimit)) c/kWh)", isOn: $store.alarms.highOn)
                     Toggle("Below low limit (\(fmt(store.settings.lowLimit)) c/kWh)", isOn: $store.alarms.lowOn)
@@ -140,9 +143,6 @@ struct AlertsView: View {
                     }
                     Picker("Compare on", selection: $store.alarms.basisTotal) { Text("Total cost").tag(true); Text("Spot").tag(false) }
                     Toggle("Incl. VAT", isOn: $store.alarms.basisVAT)
-                }
-                Section("WhatsApp and email") {
-                    NavigationLink("Messages, recipients and send times") { MessagesView() }
                 }
                 Section("Daily summary") {
                     Toggle("Tomorrow's prices", isOn: $store.alarms.summaryOn)

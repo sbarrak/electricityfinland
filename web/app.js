@@ -44,7 +44,7 @@ const FIELDS = {
     ['tax', 'Electricity tax + supply fee'], ['other', 'Other per kWh'], ['vat', 'VAT %']],
   monthly: [['monthly_provider', 'Provider monthly fee €'], ['monthly_transfer', 'Transfer monthly fee €'],
     ['monthly_kwh', 'Monthly consumption kWh'], ['spread_monthly', 'Spread monthly fees into total c/kWh', 'cb']],
-  notif: [['summary_on', 'Start the message with a price summary (average, lowest, highest)', 'cb']],  // the 3 extra send times are in index.html
+  notif: [['tomorrow_on', "Send tomorrow's prices (00:00–23:59) as soon as they are fetched", 'cb'], ['summary_on', 'Start the message with a price summary (average, lowest, highest)', 'cb']],  // the 3 extra send times are in index.html
   smtp: LOCAL ? LOCAL.fields : [['smtp_host', 'Server', 'text'], ['smtp_port', 'Port', 1], ['smtp_security', 'Security', ['starttls', 'ssl', 'none']],
     ['smtp_user', 'Username', 'text'], ['smtp_pass', 'Password', 'password'], ['smtp_from', 'From address (optional)', 'email'],
     ['smtp_verify', 'Verify server certificate', 'cb']],
@@ -160,7 +160,8 @@ function renderSchedule() {
   const sc = D?.schedule, el = $('#schedInfo');
   if (!sc || !el) return;
   const n = (c, w) => `${c} ${w} recipient${c === 1 ? '' : 's'}`, lines = [], warn = [];
-  if (!sc.times.length) warn.push('No send time is set, so no scheduled message is sent.');
+  if (S.tomorrow_on) lines.push(`Tomorrow's prices (00:00–23:59) are sent to <b>every</b> recipient as soon as they are fetched (about 14:20).`);
+  if (!sc.times.length) { if (!S.tomorrow_on) warn.push('No send time is set, so no scheduled message is sent.'); }
   else lines.push(`Scheduled messages at <b>${sc.times.join(' · ')}</b> go to <b>every</b> recipient in the list: ` +
     `WhatsApp ${S.wa_on ? n(sc.wa, '') : 'is off'}, email ${S.email_on ? n(sc.email, '') : 'is off'}.`);
   if (!S.wa_on && !S.email_on) warn.push('The WhatsApp alerts and Email alerts switches above the chart are both off, so no message is sent.');

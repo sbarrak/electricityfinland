@@ -104,7 +104,7 @@ def due_at(monkeypatch, send, now, last_price):
     main.db.execute("DELETE FROM prices")
     main.db.execute("DELETE FROM kv WHERE k LIKE 'extra_sent:%' OR k LIKE 'tries:%'")
     main.upsert("prices", [(t, 5.0) for t in range(ts(2026, 11, 10, 0), last_price + 1, 900)])
-    s = {**main.DEFAULTS, "sched_v2": True, "extra_time_1": send}
+    s = {**main.DEFAULTS, "sched_v2": True, "tomorrow_on": False, "extra_time_1": send}  # the send time alone
     return [d["time"] for d in main.due_messages(s, 905)]
 
 
@@ -141,3 +141,28 @@ def test_prices_are_fetched_only_while_something_published_is_missing(monkeypatc
     assert missing_at(monkeypatch, (9, 0), yesterday) is True  # today's prices are not there (first start, outage)
     main.db.execute("DELETE FROM prices")
     assert main.prices_missing() is True  # empty database
+
+
+def tomorrow_at(monkeypatch, now, last_price, **extra):
+    monkeypatch.setattr(main, "datetime", At)
+    At.fixed = At(2026, 11, 10, *now, tzinfo=HELSINKI)
+    main.db.execute("DELETE FROM prices")
+    main.db.execute("DELETE FROM kv WHERE k LIKE 'extra_sent:%' OR k LIKE 'tries:%'")
+    main.upsert("prices", [(t, 5.0) for t in range(ts(2026, 11, 10, 0), last_price + 1, 900)])
+    return main.tomorrow_message({**main.DEFAULTS, "sched_v2": True, **extra}, 906)
+
+
+def test_tomorrows_prices_are_sent_once_the_whole_day_is_fetched(monkeypatch):
+    today, tomorrow = ts(2026, 11, 10, 23, 45), ts(2026, 11, 11, 23, 45)
+    assert tomorrow_at(monkeypatch, (14, 19), tomorrow) == []  # before the fetch time
+    assert tomorrow_at(monkeypatch, (14, 25), today) == []  # tomorrow is not stored yet
+    assert tomorrow_at(monkeypatch, (14, 25), ts(2026, 11, 11, 12)) == []  # only half of it
+    assert tomorrow_at(monkeypatch, (14, 25), tomorrow, tomorrow_on=False) == []
+    [due] = tomorrow_at(monkeypatch, (14, 25), tomorrow)
+    assert due["key"] == "2026-11-11" and due["slot"] == "tomorrow"
+    m = due["msg"]
+    assert "Wed 11.11. 00:00 – Wed 11.11. 23:59" in m["text"] and m["subject"].endswith("Wed 11.11.")
+    assert "00:00  9.10" in m["text"] and "23:00  9.10" in m["text"] and "Tue 10.11." not in m["text"]
+    main.record_send(906, due, {"x WhatsApp": "sent"})
+    assert main.tomorrow_message({**main.DEFAULTS}, 906) == []  # once per day
+    assert tomorrow_at(monkeypatch, (23, 59), tomorrow)  # tomorrow_at clears the record; still sent late in the evening

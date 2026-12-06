@@ -68,6 +68,23 @@ enum Alarms {
             : "Below \(fmt(limit)) c/kWh: \(when), lowest \(fmt(p.extreme))"
     }
 
+    /// True when `first`...`last` cover the whole day start..<end (a day is 23-25 h at DST changes): the last hourly slot is stored.
+    static func coversDay(first: Date, last: Date, start: Date, end: Date) -> Bool {
+        first <= start && last >= end.addingTimeInterval(-3600)
+    }
+
+    /// The summary, then the price of every clock hour (quarter hours averaged), as in the web app's message: "00:00  5.00".
+    static func dayMessage(_ values: [(date: Date, value: Double)], basis: String) -> String? {
+        guard let head = summary(values, basis: basis) else { return nil }
+        var byHour: [Int: [Double]] = [:]
+        for v in values { byHour[Int(v.date.timeIntervalSince1970 / 3600), default: []].append(v.value) }
+        let lines = byHour.keys.sorted().map { k -> String in
+            let vs = byHour[k]!
+            return "\(hhmm(Date(timeIntervalSince1970: Double(k) * 3600)))  \(fmt(vs.reduce(0, +) / Double(vs.count)))"
+        }
+        return head + "\n\n" + lines.joined(separator: "\n")
+    }
+
     static func summary(_ values: [(date: Date, value: Double)], basis: String) -> String? {
         guard let lo = values.min(by: { $0.value < $1.value }), let hi = values.max(by: { $0.value < $1.value }) else { return nil }
         let avg = values.map(\.value).reduce(0, +) / Double(values.count)

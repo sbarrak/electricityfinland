@@ -55,13 +55,14 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let cal = Finland.calendar, now = Date()
         let minutes = cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now)
         let tomorrow = store.day(1).filter { !$0.isForecast }
-        guard minutes >= a.summaryMinutes, !tomorrow.isEmpty,
-              let day = tomorrow.first?.date else { return }
-        let key = ISO8601DateFormatter().string(from: cal.startOfDay(for: day))
+        guard minutes >= a.summaryMinutes, let first = tomorrow.first?.date, let last = tomorrow.last?.date else { return }
+        let start = cal.startOfDay(for: first), end = cal.date(byAdding: .day, value: 1, to: start)!
+        guard Alarms.coversDay(first: first, last: last, start: start, end: end) else { return }   // wait until all of tomorrow is stored
+        let key = ISO8601DateFormatter().string(from: start)
         guard UserDefaults.standard.string(forKey: "summarySent") != key else { return }
-        guard let text = Alarms.summary(tomorrow.map { ($0.date, store.alarmValue($0)) }, basis: store.alarmBasisText) else { return }
+        guard let text = Alarms.dayMessage(tomorrow.map { ($0.date, store.alarmValue($0)) }, basis: store.alarmBasisText) else { return }
         let c = UNMutableNotificationContent()
-        c.title = "Tomorrow's electricity prices"; c.body = text; c.sound = .default
+        c.title = "Tomorrow's prices \(dayTime(start).dropLast(6)) 00:00–23:59"; c.body = text; c.sound = .default
         try? await center.add(UNNotificationRequest(identifier: "summary-\(key)", content: c,
                                                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)))
         UserDefaults.standard.set(key, forKey: "summarySent")

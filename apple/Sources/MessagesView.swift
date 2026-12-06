@@ -1,92 +1,124 @@
 import SwiftUI
 
+/// WhatsApp (CallMeBot) and email (EmailJS) messages: channels, send times, recipients, texts. As in the web app's Settings.
 struct MessagesView: View {
     @EnvironmentObject var store: PriceStore
-    @State private var ms = MessageSettings()
-    @State private var result: String?
-    @State private var customizing = false
+    @ObservedObject private var messenger = Messenger.shared
+    @State private var results: [String: String] = [:]
+    @State private var testing = false
 
     var body: some View {
         Form {
             Section("Channels") {
-                Toggle("WhatsApp alerts (CallMeBot)", isOn: $ms.waOn)
-                Toggle("Email alerts (EmailJS)", isOn: $ms.emailOn)
-                if !ms.canSend { Text("Nothing will be sent: switch a channel on and add a recipient with a phone number and CallMeBot key, or an email address and the EmailJS details.").font(.footnote).foregroundStyle(.orange) }
+                Toggle("WhatsApp", isOn: $store.messages.waOn)
+                Toggle("Email", isOn: $store.messages.emailOn)
+                Text("Every recipient with a WhatsApp number and CallMeBot key gets the WhatsApp message, every recipient with an address gets the email.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            Section("Send times (up to 3, Finnish time)") {
-                ForEach(0..<3, id: \.self) { i in
-                    HStack {
-                        TextField("HH:MM", text: $ms.times[i]).multilineTextAlignment(.leading)
-                        if !ms.times[i].isEmpty { Button { ms.times[i] = "" } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain) }
-                    }
-                }
-                Text("Each message has the prices from its send time to the same time the next day. Prices are out at 14:15; the app can only send while it is running or after iOS wakes it, so a message can come a little late.").font(.footnote).foregroundStyle(.secondary)
-                Toggle("Start with a summary", isOn: $ms.summaryOn)
-                if let l = store.lastSend { Text(l).font(.footnote).foregroundStyle(.secondary) }
+            Section("Schedule (Finnish time)") {
+                Toggle("Tomorrow's prices (00:00–23:59) when fetched", isOn: $store.messages.tomorrowOn)
+                Toggle("Start with a price summary", isOn: $store.messages.summaryOn)
+                TimeRow(label: "Send time 1", time: $store.messages.sendTimes[0])
+                TimeRow(label: "Send time 2", time: $store.messages.sendTimes[1])
+                TimeRow(label: "Send time 3", time: $store.messages.sendTimes[2])
+                Text("As soon as tomorrow's prices are fetched (about 14:20) one message with all of tomorrow's prices is sent. A send time sends the prices from that time to the same time tomorrow, every day; hours not published yet are estimates, marked ~. Messages are sent when the app fetches prices: while it is open, and on iPhone by the background refresh that iOS runs when it chooses.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            Section("Recipients (every one gets every scheduled message)") {
-                ForEach($ms.recipients) { $r in
-                    VStack(alignment: .leading) {
+            Section("Recipients") {
+                ForEach($store.messages.recipients) { $r in
+                    VStack(alignment: .leading, spacing: 6) {
                         TextField("Name", text: $r.name)
-                        TextField("WhatsApp number, e.g. +358501234567", text: $r.phone)
-                        TextField("CallMeBot API key", text: $r.apikey)
-                        TextField("Email", text: $r.email)
-                        HStack { Toggle("WhatsApp test", isOn: $r.wa); Toggle("Email test", isOn: $r.mail) }.font(.caption)
+                        TextField("WhatsApp number, e.g. +358401234567", text: $r.phone).plainInput(phone: true)
+                        TextField("CallMeBot API key", text: $r.apikey).plainInput()
+                        TextField("Email address", text: $r.email).plainInput(email: true)
+                        Button("Remove", role: .destructive) { store.messages.recipients.removeAll { $0.id == r.id } }
+                            .buttonStyle(.borderless)
                     }
                 }
-                .onDelete { ms.recipients.remove(atOffsets: $0) }
-                Button { ms.recipients.append(Recipient()) } label: { Label("Add recipient", systemImage: "plus") }
+                Button("Add recipient") { store.messages.recipients.append(Recipient()) }
+                Text("WhatsApp: add the CallMeBot contact and message it \"I allow callmebot to send me messages\" from that phone to get the API key (callmebot.com).")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            Section("EmailJS") {
-                TextField("Service ID", text: $ms.ejsService); TextField("Template ID", text: $ms.ejsTemplate); SecureField("Public key", text: $ms.ejsKey)
-                Text("Template: To = {{to_email}}, subject {{subject}}, body {{message}}.").font(.footnote).foregroundStyle(.secondary)
+            Section("Email service (EmailJS)") {
+                TextField("Service ID", text: $store.messages.ejsService).plainInput()
+                TextField("Template ID", text: $store.messages.ejsTemplate).plainInput()
+                TextField("Public key", text: $store.messages.ejsKey).plainInput()
+                Text("Create a free EmailJS account (emailjs.com), add an email service and a template that uses {{to_email}}, {{subject}} and {{message}}, and allow API calls from non-browser apps under Account → Security.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Message texts") {
+                template("Above the high limit", $store.messages.msgHigh, Msg.highDefault)
+                template("Below the low limit", $store.messages.msgLow, Msg.lowDefault)
+                template("Summary", $store.messages.msgSummary, Msg.summaryDefault)
+                Text("Placeholders: {price} {avg} {weekday} {date} {time} {end} {duration} {limit} {basis} for the limits; {from} {to} {avg} {min} {min_time} {max} {max_time} {basis} {weekday} {date} for the summary.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Test") {
-                Button("Send WhatsApp test") { run("whatsapp") }
-                Button("Send email test") { run("email") }
-                if let r = result { Text(r).font(.footnote) }
-            }
-            Section("Message text") {
-                Button("Customize messages") { customizing = true }
-                if let ex = example { Text(ex).font(.system(.caption, design: .monospaced)) }
+                Button("Send a test message") { send(.all) }.disabled(testing)
+                Button("Test WhatsApp only") { send(.whatsapp) }.disabled(testing)
+                Button("Test email only") { send(.email) }.disabled(testing)
+                if testing { ProgressView() }
+                ForEach(results.keys.sorted(), id: \.self) { k in
+                    let v = results[k] ?? ""
+                    HStack(alignment: .top) { Text(k); Spacer(); Text(v).foregroundStyle(Msg.sentOk(v) ? Color.green : Color.secondary) }.font(.footnote)
+                }
+                if let l = messenger.last {
+                    Text("Last scheduled message (\(l.time)), \(Date(timeIntervalSince1970: l.at).formatted(date: .abbreviated, time: .shortened)): \(l.ok ? "sent" : "not delivered to everyone")")
+                        .font(.footnote).foregroundStyle(l.ok ? Color.secondary : Color.red)
+                }
             }
         }
         .navigationTitle("Messages")
-        .onAppear { ms = store.messageSettings }
-        .onChange(of: ms) { _, v in store.messageSettings = v }
-        .sheet(isPresented: $customizing) { TemplateEditor(ms: $ms) }
     }
 
-    var example: String? {
-        let now = Int(Date().timeIntervalSince1970) / 3600 * 3600
-        return store.periodMessage(a: now, b: now + 24 * 3600)?.text.components(separatedBy: "\n\n").first
+    private func template(_ label: String, _ text: Binding<String>, _ def: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            TextField(def, text: text, axis: .vertical)
+            if text.wrappedValue != def { Button("Reset to default") { text.wrappedValue = def }.font(.caption).buttonStyle(.borderless) }
+        }
     }
 
-    func run(_ channel: String) {
-        result = "Sending…"
+    private func send(_ force: Force) {
+        testing = true; results = [:]
         Task {
-            let out = await store.sendTest(channel)
-            result = out.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "\n")
+            results = await Messenger.shared.sendTest(store: store, force: force)
+            testing = false
         }
     }
 }
 
-struct TemplateEditor: View {
-    @Binding var ms: MessageSettings
-    @Environment(\.dismiss) private var dismiss
+/// One send time: a switch and, when on, the time (Finnish clock). Empty string = off.
+struct TimeRow: View {
+    let label: String
+    @Binding var time: String
+
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Above the high limit") { TextField("", text: $ms.msgHigh, axis: .vertical) }
-                Section("Below the low limit") { TextField("", text: $ms.msgLow, axis: .vertical) }
-                Section("Summary") { TextField("", text: $ms.msgSummary, axis: .vertical) }
-                Section("Placeholders") {
-                    Text("Limit lines: {price} {avg} {weekday} {date} {time} {end} {duration} {limit} {basis}\nSummary: {from} {to} {avg} {min} {min_time} {max} {max_time} {basis} {weekday} {date}").font(.footnote)
-                    Button("Restore standard texts") { let d = MessageSettings(); ms.msgHigh = d.msgHigh; ms.msgLow = d.msgLow; ms.msgSummary = d.msgSummary }
-                }
-            }
-            .navigationTitle("Customize messages")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        Toggle(label, isOn: Binding(get: { !time.isEmpty }, set: { time = $0 ? "14:25" : "" }))
+        if !time.isEmpty {
+            DatePicker("At", selection: Binding(get: { date(time) }, set: { time = string($0) }), displayedComponents: .hourAndMinute)
+                .environment(\.timeZone, Finland.tz)
         }
+    }
+
+    private func date(_ t: String) -> Date {
+        let h = Int(t.prefix(2)) ?? 14, m = Int(t.suffix(2)) ?? 25
+        return Finland.calendar.date(bySettingHour: h, minute: m, second: 0, of: Date()) ?? Date()
+    }
+    private func string(_ d: Date) -> String {
+        let c = Finland.calendar.dateComponents([.hour, .minute], from: d)
+        return String(format: "%02d:%02d", c.hour ?? 14, c.minute ?? 25)
+    }
+}
+
+private extension View {
+    /// No autocapitalisation / autocorrection for numbers, keys and addresses.
+    func plainInput(phone: Bool = false, email: Bool = false) -> some View {
+        #if os(iOS)
+        return self.textInputAutocapitalization(.never).autocorrectionDisabled()
+            .keyboardType(phone ? .phonePad : email ? .emailAddress : .default)
+        #else
+        return self.autocorrectionDisabled()
+        #endif
     }
 }
