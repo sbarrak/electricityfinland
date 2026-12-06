@@ -161,13 +161,13 @@ struct BarsChart: View {
         let x0: PlottableValue<Date> = .value("Start", b.start), x1: PlottableValue<Date> = .value("End", b.end)
         let y0: PlottableValue<Double> = .value("Low", b.lo), y1: PlottableValue<Double> = .value("High", b.hi)
         let c: Color = tint(b).opacity(0.25)
-        return BarMark(xStart: x0, xEnd: x1, yStart: y0, yEnd: y1).foregroundStyle(c)
+        return RectangleMark(xStart: x0, xEnd: x1, yStart: y0, yEnd: y1).foregroundStyle(c)
     }
     func priceBar(_ b: Bar) -> some ChartContent {
         let x0: PlottableValue<Date> = .value("Start", b.start), x1: PlottableValue<Date> = .value("End", b.end)
         let y0: PlottableValue<Double> = .value("Zero", 0.0), y1: PlottableValue<Double> = .value("c/kWh", b.value)
         let c: Color = tint(b).opacity(b.end <= Date() ? 0.55 : 1)
-        return BarMark(xStart: x0, xEnd: x1, yStart: y0, yEnd: y1).foregroundStyle(c)
+        return RectangleMark(xStart: x0, xEnd: x1, yStart: y0, yEnd: y1).foregroundStyle(c)
     }
     func marked(_ all: [Bar]) -> [Bar] {
         guard all.count <= 60 else { return [] }
