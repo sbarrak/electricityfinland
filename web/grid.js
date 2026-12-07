@@ -363,7 +363,11 @@ const GridView = (() => {
     requestAnimationFrame(dragLoop);
   }
 
-  return { init, render, zoom, exportRange, label: () => LEVELS[ri][1] };
+  const span = t => {  // [from, to] of the row that holds the time t
+    const i = Math.max(0, rows.findLastIndex(r => r.t <= t));
+    return rows.length ? [rows[i].t, rows[i + 1]?.t ?? rows[i].t + LEVELS[ri][0]] : [t, t + 900];
+  };
+  return { init, render, zoom, span, exportRange, label: () => LEVELS[ri][1] };
 })();
 
 // A minimal .xlsx writer (one sheet, inline strings, uncompressed zip): head [text], rows [[{n, f, k} | {s, k}]], widths [chars].

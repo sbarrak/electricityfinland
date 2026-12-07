@@ -162,8 +162,8 @@ const Views = (() => {
     $('#htmlview').onclick = e => {  // a ladder row picks that hour for the breakdown, a calendar day opens its bars
       const el = e.target.closest('[data-t]'); if (!el) return;
       const t = +el.dataset.t;
-      if (el.classList.contains('day')) { setStyle('bars'); setView(t, t + DAY); $('#preset').value = 'custom'; return; }
-      sel = t / 1000; renderBreakdown();
+      if (el.classList.contains('day')) { setStyle('bars'); userView(t, t + DAY); return; }
+      pickPrice(t / 1000);
       $$('#htmlview .on').forEach(c => c.classList.remove('on')); el.classList.add('on');
     };
   }

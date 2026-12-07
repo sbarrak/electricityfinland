@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css?v=22">
-<link rel="stylesheet" href="layout.css?v=3">
+<link rel="stylesheet" href="layout.css?v=4">
 </head>
 <body data-layout="signal">
 <div id="fatal" class="fatal hidden"></div>
@@ -70,29 +70,44 @@
       <!-- EXPLORE: the full chart, the other chart styles, Estimate vs actual and the Grid View -->
       <section class="page" data-page="explore" hidden>
         <div class="explore-grid">
+          <aside class="card" id="breakdown" aria-label="Price breakdown"></aside>
           <div class="chartslot" id="exploreSlot">
   <section class="card chartcard">
-    <div class="tabs" id="tabs">
-      <button data-v="prices">Prices</button><button data-v="compare" id="tabCompare">Estimate vs actual</button><button data-v="grid" id="tabGrid">Grid View</button><button data-v="consumption" id="tabCons">Consumption</button>
-    </div>
-    <div class="toolbar">
-      <label class="chartstyle prices-only" title="How the prices are shown: A · bars coloured by your limits with the wind power in its own panel, B · hourly averages with the lowest-to-highest range, C · a heatmap with one row per day, D · the coming hours sorted cheapest first, E · the average price of each hour of the day, F · a calendar of daily averages, G · price against wind power">View
-        <select id="style"><option value="bars">A · 15-min bars</option><option value="hourly">B · Hourly + range</option><option value="heat">C · Heatmap</option>
-          <option value="ladder">D · Cheapest hours</option><option value="typical">E · Typical day</option><option value="calendar">F · Calendar</option><option value="scatter">G · Price vs wind</option></select></label>
-      <label class="sw"><input type="checkbox" id="avg"><span>Average</span></label>
-    </div>
-    <div class="toolbar">
-      <select id="preset" aria-label="Period">
-        <option value="default">−1 day … +2 days</option><option value="7">Last week</option><option value="30">Last month</option>
-        <option value="91">Last 3 months</option><option value="365">Last year</option><option value="custom" hidden>Custom</option>
-      </select>
-      <label class="date">From <input type="date" id="from"></label>
-      <label class="date">To <input type="date" id="to"></label>
-      <button type="button" class="ghost" id="exportBtn" title="Download the prices of a year, month, week or day (CSV or Excel)">⬇ Export</button>
-      <div class="zoom right">
-        <button data-z="x-" title="Zoom out (time; in the grid: longer rows)">−</button><span>⇔</span><span id="gres" class="gres gridonly"></span><button data-z="x+" title="Zoom in (time; in the grid: shorter rows)">+</button>
-        <button data-z="y-" class="yz" title="Zoom out (price)">−</button><span class="yz">⇕</span><button data-z="y+" class="yz" title="Zoom in (price)">+</button>
-        <button data-z="reset" class="ghost">Reset</button>
+    <!-- one row of controls: what is shown, the period, the chart style and everything else -->
+    <div class="bar">
+      <div class="seg" id="tabs" role="group" aria-label="View">
+        <button type="button" data-v="prices">Chart</button><button type="button" data-v="compare" id="tabCompare" title="Estimate vs actual">Estimate</button><button type="button" data-v="grid" id="tabGrid">Table</button><button type="button" data-v="consumption" id="tabCons">Consumption</button>
+      </div>
+      <span class="sp"></span>
+      <button type="button" class="ghost pill" id="periodBtn" data-menu="periodMenu" aria-expanded="false" aria-label="Period"></button>
+      <button type="button" class="ghost iconbtn prices-only" data-menu="styleMenu" aria-expanded="false" aria-label="Chart style" title="Chart style"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></button>
+      <button type="button" class="ghost iconbtn" data-menu="moreMenu" aria-expanded="false" aria-label="More options" title="More options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
+
+      <div class="menu" id="periodMenu" hidden>
+        <button type="button" data-p="default">−1 day … +2 days</button><button type="button" data-p="7">Last week</button><button type="button" data-p="30">Last month</button>
+        <button type="button" data-p="91">Last 3 months</button><button type="button" data-p="365">Last year</button><button type="button" data-p="custom">Pick dates…</button>
+        <div class="dates" id="dates" hidden><label for="from">From</label><input type="date" id="from"><label for="to">To</label><input type="date" id="to"></div>
+      </div>
+      <div class="menu" id="styleMenu" hidden>
+        <button type="button" data-s="bars">15-minute bars</button><button type="button" data-s="hourly">Hourly with range</button><button type="button" data-s="heat">Heatmap</button>
+        <button type="button" data-s="ladder">Cheapest hours</button><button type="button" data-s="typical">Typical day</button><button type="button" data-s="calendar">Calendar</button><button type="button" data-s="scatter">Price vs wind</button>
+      </div>
+      <div class="menu" id="moreMenu" hidden>
+        <label class="sw"><input type="checkbox" id="avg"><span>Average</span></label>
+        <label class="sw prices-only"><input type="checkbox" id="temp"><span>Temperature °C</span></label>
+        <label class="sw prices-only"><input type="checkbox" id="wx"><span>Weather</span></label>
+        <label class="sw prices-only"><input type="checkbox" id="wind"><span>Wind power</span></label>
+        <label class="sw tipopt"><input type="checkbox" id="tip"><span>Show data point box</span></label>
+        <button type="button" id="exportBtn" title="Download the prices of a year, month, week or day (CSV or Excel)">Export…</button>
+        <h4>Zoom</h4>
+        <div class="zoom">
+          <button data-z="x-" title="Zoom out (time; in the grid: longer rows)">−</button><span>⇔</span><span id="gres" class="gres gridonly"></span><button data-z="x+" title="Zoom in (time; in the grid: shorter rows)">+</button>
+          <button data-z="y-" class="yz" title="Zoom out (price)">−</button><span class="yz">⇕</span><button data-z="y+" class="yz" title="Zoom in (price)">+</button>
+          <button data-z="reset" class="ghost">Reset</button>
+        </div>
+        <details class="legend"><summary>What the colours mean</summary>
+          <p class="ckey"><span><i class="k-past"></i>Past price</span><span><i class="k-fix"></i>Published, still to come</span><span><i class="k-est"></i>Estimate</span><span><i class="k-hi"></i>At or above your high limit</span><span><i class="k-lo"></i>At or below your low limit</span></p>
+          <p id="legend"></p></details>
       </div>
     </div>
     <div class="toolbar gridbar gridonly" id="gridbar">
@@ -120,17 +135,9 @@
       <div id="vscroll" class="vscroll"><div></div></div>
     </div>
     <div id="hscroll" class="hscroll"><div></div></div>
-    <div class="chartopts">
-      <label class="sw tipopt"><input type="checkbox" id="tip"><span>Show data point box</span></label>
-      <label class="sw prices-only"><input type="checkbox" id="temp"><span>Temperature °C</span></label>
-      <label class="sw prices-only"><input type="checkbox" id="wx"><span>Weather</span></label>
-      <label class="sw prices-only"><input type="checkbox" id="wind"><span>Wind power</span></label>
-    </div>
     <p class="infoline" id="info"></p>
-    <details class="legend"><summary>What the colours mean</summary><p id="legend"></p></details>
   </section>
           </div>
-          <aside class="card" id="breakdown"></aside>
         </div>
       </section>
 
@@ -327,13 +334,13 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js" crossorigin="anonymous"></script>
-<script src="costs.js?v=15"></script>
+<script src="costs.js?v=16"></script>
 <script src="weather.js?v=1"></script>
 <script src="local.js?v=18"></script>
-<script src="grid.js?v=2"></script>
+<script src="grid.js?v=3"></script>
 <script src="consumption.js?v=2"></script>
-<script src="views.js?v=1"></script>
-<script src="home.js?v=3"></script>
-<script src="app.js?v=33"></script>
+<script src="views.js?v=2"></script>
+<script src="home.js?v=4"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>
