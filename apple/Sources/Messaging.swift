@@ -318,15 +318,16 @@ enum Msg {
                 if late < 0 || late >= grace || state.blocked(slot, key, now: nowTs) { continue }
                 let a = start.timeIntervalSince1970
                 let nextDay = cal.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86400)
-                let b = nextDay.addingTimeInterval(3600).timeIntervalSince1970   // until the same time tomorrow, that hour included
-                // published by now: today until midnight; from 14:20 also tomorrow
-                let known = cal.date(byAdding: .day, value: h * 60 + m < fetchAt ? 1 : 2, to: day).map { cal.startOfDay(for: $0).timeIntervalSince1970 } ?? b
+                let full = h * 60 + m >= fetchAt   // tomorrow is published: today's rest + tomorrow in ONE message
+                let known = cal.date(byAdding: .day, value: full ? 2 : 1, to: day).map { cal.startOfDay(for: $0).timeIntervalSince1970 }
+                    ?? nextDay.addingTimeInterval(3600).timeIntervalSince1970
+                let b = full ? known : nextDay.addingTimeInterval(3600).timeIntervalSince1970   // else until the same time tomorrow, that hour included
                 let need = min(b, known)
                 let rows = published.filter { $0.t >= a - 3600 }
                 if rows.isEmpty || rows[rows.count - 1].t < need - 3600 {   // what should be published is not yet: wait for it
                     if late < partialAfter || rows.isEmpty || rows[rows.count - 1].t < a { continue }
                 }
-                if let msg = periodMessage(c, published: published, forecast: forecast, a: a, b: b) {
+                if let msg = periodMessage(c, published: published, forecast: forecast, a: a, b: b, to: full ? b - 60 : nil) {
                     out.append(Due(slot: slot, key: key, time: t, msg: msg))
                 }
             }
@@ -340,6 +341,7 @@ enum Msg {
         let cal = Finland.calendar
         let minutes = cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now)
         guard s.tomorrowOn, minutes >= fetchAt,
+              !scheduleTimes(s).contains(where: { (Int($0.1.prefix(2)) ?? 0) * 60 + (Int($0.1.suffix(2)) ?? 0) >= fetchAt }),   // a send time from 14:20 on already sends tomorrow too
               let day = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)),
               let next = cal.date(byAdding: .day, value: 1, to: day) else { return [] }
         let key = isoDay(day)
