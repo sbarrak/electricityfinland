@@ -184,3 +184,27 @@ def test_a_14_25_send_time_sends_one_message_with_the_rest_of_today_and_tomorrow
     assert main.tomorrow_message(s, 907) == []
     s["extra_time_1"] = "09:00"  # an earlier time does not cover tomorrow: the tomorrow message is still its own
     assert [d["slot"] for d in main.tomorrow_message(s, 907)] == ["tomorrow"]
+
+
+def test_history_backfill_follows_the_sahkotin_redirect(monkeypatch):
+    """sahkotin.fi answers 302 with the start rounded to the half hour (#72); the backfill must follow it, not fail."""
+    import httpx
+    monkeypatch.setattr(main, "BACKFILLED_FROM", [main.time.time()])
+    main.db.execute("DELETE FROM prices")
+    now = int(main.time.time()) // 900 * 900
+    main.db.execute("INSERT INTO prices VALUES(?,?)", (now, 5.0))
+    calls = []
+
+    def answer(req):
+        calls.append(str(req.url))
+        if "rounded" not in req.url.params:
+            return httpx.Response(302, headers={"location": str(req.url.copy_add_param("rounded", "1"))})
+        return httpx.Response(200, json={"prices": [{"date": "2026-11-01T10:00:00.000Z", "value": 42.0}]})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as c:
+            return await main.backfill(c, 30)
+
+    assert asyncio.run(run()) == 1
+    assert len(calls) == 2
+    assert main.db.execute("SELECT spot FROM prices WHERE ts=?", (main.ts_of("2026-11-01T10:00:00.000Z"),)).fetchone()[0] == 4.2

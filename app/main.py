@@ -227,7 +227,8 @@ async def backfill(c, days=HISTORY_DAYS):
     total, end = 0, first
     while end - start > 3600:  # one request per year of data
         a = max(start, end - HISTORY_DAYS * 86400)
-        r = await c.get("https://sahkotin.fi/prices", params={"start": iso(a), "end": iso(end)})
+        # sahkotin.fi redirects to the same range with the start rounded to the half hour (#72)
+        r = await c.get("https://sahkotin.fi/prices", params={"start": iso(a), "end": iso(end)}, follow_redirects=True)
         r.raise_for_status()
         rows = [(ts_of(x["date"]), x["value"] / 10) for x in r.json()["prices"]]
         db.executemany("INSERT OR IGNORE INTO prices VALUES(?,?)", rows)
