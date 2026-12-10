@@ -47,12 +47,12 @@ test('default period is -1 day … +2 days', () => {
   assert.doesNotMatch(web('home.js'), /midnight\(-3\)/);
 });
 
-test('readout boxes are three fixed lines', () => {
+test('readout boxes have fixed lines (Now: three, Explore on a phone: two)', () => {
   assert.match(web('style.css'), /\.readout\{display:block;height:6\.2em;overflow:hidden/);
   assert.match(web('style.css'), /\.readout>div\{[^}]*flex-wrap:nowrap[^}]*height:1\.6em/);
   const home = web('home.js'), app = web('app.js');
   assert.match(home.slice(home.indexOf('function readoutHtml')), /<\/b><\/div>`.*<div><span class="rp.*<\/div><div>.*<\/div>`;/s);
-  assert.match(app, /<\/span><\/div>` \+\n\s+`<div><span class="rp/); assert.match(app, /<\/div><div>`;/);
+  assert.match(app, /<\/b><\/div><div><span>.*<\/span>`;/); assert.match(web('layout.css'), /#exploreSlot \.readout\{height:3\.8em/);
 });
 
 test('readout text is in the text colour, not grey', () => {
@@ -88,7 +88,8 @@ test('temperature gradient never gets a NaN colour stop (Safari: "The provided v
 
 test('changed page files have a new cache-busting version', () => {
   const h = web('index.html');
-  assert.match(h, /costs\.js\?v=15/); assert.match(h, /app\.js\?v=34/); assert.match(h, /home\.js\?v=3/); assert.match(h, /style\.css\?v=22/); assert.match(h, /layout\.css\?v=3/);
+  assert.match(h, /costs\.js\?v=16/); assert.match(h, /app\.js\?v=35/); assert.match(h, /home\.js\?v=4/); assert.match(h, /style\.css\?v=22/); assert.match(h, /layout\.css\?v=4/);
+  assert.match(h, /grid\.js\?v=3/); assert.match(h, /views\.js\?v=2/);
 });
 
 test('no built-in 14:00 message: 14:25 is a removable default, tomorrow is fetched from 14:20', () => {
@@ -109,4 +110,46 @@ test("tomorrow's prices (00:00-23:59) are sent once fetched, in the server and i
   assert.match(l, /tomorrow_on: true/); assert.match(l, /function tomorrowMessage/); assert.match(l, /periodMessage\(s, a, b, list, false, b - 60\)/);
   assert.match(web('costs.js'), /to: daystamp\(to \?\? b\)/);
   assert.match(web('app.js'), /'tomorrow_on'/);
+});
+
+// Explore tab: one row of controls and the breakdown card above the chart
+vm.runInContext(';this.breakdownRows = breakdownRows; this.avgParts = avgParts; this.periodText = periodText; this.axisFloor = axisFloor;', ctx);
+
+test('breakdown lists only the cost parts that are set, the same rows for every hour', () => {
+  const s = { ...S, margin: 0, other: 0, transfer_day: 3, transfer_night: 0, tax: 2.827 };
+  const labels = t => ctx.breakdownRows(s, priceParts(s, at(t), 1)).map(r => r[0]);
+  assert.deepStrictEqual([...labels('2026-11-10T12:00:00+02:00')], ['Spot price', 'VAT 25.5 %', 'Transfer (day)', 'Electricity tax']);
+  assert.deepStrictEqual([...labels('2026-11-10T23:30:00+02:00')], ['Spot price', 'VAT 25.5 %', 'Transfer (night)', 'Electricity tax']);
+});
+
+test('a longer bar shows the average of its prices', () => {
+  const p = ctx.avgParts(S, [[at('2026-11-10T12:00:00+02:00'), 2], [at('2026-11-10T12:15:00+02:00'), 4]]);
+  near(p.spotEx, 3); near(p.total, (priceValue(S, at('2026-11-10T12:00:00+02:00'), 2, 'total', true) + priceValue(S, at('2026-11-10T12:15:00+02:00'), 4, 'total', true)) / 2);
+});
+
+test('period button says the choice, and picked dates in full', () => {
+  const a = +new Date(2026, 11, 6), b = +new Date(2026, 11, 10);
+  assert.strictEqual(ctx.periodText('default', a, b), '−1 … +2 days');
+  assert.strictEqual(ctx.periodText('7', a, b), 'Last week');
+  assert.strictEqual(ctx.periodText('custom', a, b), '6.12.2026 – 9.12.2026');
+});
+
+test('price axis starts at 0 unless there are negative prices', () => {
+  assert.strictEqual(ctx.axisFloor(0.4, 2), 0); assert.strictEqual(ctx.axisFloor(3, 5), 0); assert.strictEqual(ctx.axisFloor(-4, 1), -5);
+});
+
+test('Explore has one toolbar row and the breakdown above the chart', () => {
+  const h = web('index.html'), explore = h.slice(h.indexOf('data-page="explore"'), h.indexOf('data-page="usage"'));
+  assert.ok(explore.indexOf('id="breakdown"') < explore.indexOf('id="exploreSlot"'));
+  assert.strictEqual(explore.match(/class="bar"/g).length, 1);
+  for (const id of ['periodMenu', 'styleMenu', 'moreMenu', 'from', 'to', 'avg', 'temp', 'wx', 'wind', 'tip', 'exportBtn', 'legend']) assert.match(explore, new RegExp(`id="${id}"`), id);
+  assert.doesNotMatch(explore, /<select/);
+});
+
+test('the weather row has the unit on each value, not a lone label', () => assert.doesNotMatch(web('app.js'), /fillText\('m\/s'/));
+
+test('breakdown rows add up to the price the chart shows (Spot / Total cost, with or without VAT)', () => {
+  const t = at('2026-11-10T12:00:00+02:00'), p = priceParts(S, t, 2);
+  for (const kind of ['spot', 'total']) for (const v of [true, false])
+    near(ctx.breakdownRows(S, p, kind, v).reduce((a, r) => a + r[1], 0), priceValue(S, t, 2, kind, v));
 });

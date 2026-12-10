@@ -36,6 +36,27 @@ function priceValue(s, ts, spot, kind, vat) {
   return (vat ? p.spotEx + p.vatOnSpot : p.spotEx) + (p.total - p.spotEx - p.vatOnSpot) * f;
 }
 
+// The Explore tab's card, period button and price axis.
+// The average parts of several slots [[ts, spot], …]: a bar longer than 15 min. night is null when it covers both rates.
+function avgParts(s, rows) {
+  const list = rows.map(r => priceParts(s, r[0], r[1])), out = { ...list[0] };
+  for (const k of Object.keys(out)) if (typeof out[k] === 'number') out[k] = list.reduce((a, p) => a + p[k], 0) / list.length;
+  if (list.some(p => p.night !== out.night)) out.night = null;
+  return out;
+}
+// [label, value, colour class] of the price shown (kind: 'spot' or 'total', with or without VAT), so the rows add up to it.
+// Only the costs that are set, decided from the settings so the rows do not move from hour to hour.
+function breakdownRows(s, p, kind = 'total', vat = true) {
+  const rate = p.night == null ? '' : p.night ? ' (night)' : ' (day)', f = vat ? 1 : 1 / p.k, all = kind !== 'spot';
+  return [['Spot price', p.spotEx, 'c1', true], [`VAT ${s.vat} %`, p.vatOnSpot, 'c2', vat], ['Provider margin', p.margin * f, 'c3', all && s.margin],
+    ['Other per kWh', p.other * f, 'c3', all && s.other], [`Transfer${rate}`, p.transferFee * f, 'c4', all && (s.transfer_day || s.transfer_night)],
+    ['Electricity tax', p.tax * f, 'c5', all && s.tax], ['Monthly fees', p.monthly * f, 'c6', all && p.monthly]].filter(r => r[3]).map(r => r.slice(0, 3));
+}
+const PERIODS = { default: '−1 … +2 days', 7: 'Last week', 30: 'Last month', 91: 'Last 3 months', 365: 'Last year' };
+const shortDate = ms => { const d = new Date(ms); return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`; };
+const periodText = (preset, min, max) => PERIODS[preset] || `${shortDate(min)} – ${shortDate(max - 1)}`;
+const axisFloor = (lowest, pad) => lowest < 0 ? lowest - pad : 0;
+
 // Message templates: {name} placeholders, unknown ones are left as written. Defaults as in app/main.py.
 const MSG_DEFAULTS = {
   msg_high: '⬆️ Above {limit} c/kWh: {weekday} {date} {time}–{end} ({duration}), highest {price}',

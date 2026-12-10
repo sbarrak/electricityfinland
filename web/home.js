@@ -411,5 +411,5 @@ const Home = (() => {
     layoutTo(layout);
     route();
   }
-  return { init, render, layout: layoutTo };
+  return { init, render, sheet, layout: layoutTo };
 })();
