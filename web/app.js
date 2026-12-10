@@ -160,7 +160,7 @@ function renderSchedule() {
   const sc = D?.schedule, el = $('#schedInfo');
   if (!sc || !el) return;
   const n = (c, w) => `${c} ${w} recipient${c === 1 ? '' : 's'}`, lines = [], warn = [];
-  if (S.tomorrow_on) lines.push(`Tomorrow's prices (00:00–23:59) are sent to <b>every</b> recipient as soon as they are fetched (about 14:20).`);
+  if (S.tomorrow_on) lines.push(`Tomorrow's prices (00:00–23:59) are sent to <b>every</b> recipient as soon as they are fetched (about 14:20), or in the 14:20-or-later send time's message when there is one: one message with the rest of today and tomorrow.`);
   if (!sc.times.length) { if (!S.tomorrow_on) warn.push('No send time is set, so no scheduled message is sent.'); }
   else lines.push(`Scheduled messages at <b>${sc.times.join(' · ')}</b> go to <b>every</b> recipient in the list: ` +
     `WhatsApp ${S.wa_on ? n(sc.wa, '') : 'is off'}, email ${S.email_on ? n(sc.email, '') : 'is off'}.`);

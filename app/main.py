@@ -634,8 +634,9 @@ def sent_key(uid, slot):
 
 def due_messages(s, uid):
     """Messages whose time has come and that nobody has received yet: [{"slot", "key", "msg"}].
-    The prices from the send time to the same time the next day, that hour included (14:25 -> 14:25 tomorrow). Hours that
-    are not published yet (the next day before 14:20) are forecast estimates. The same message for every recipient, at every time."""
+    From a send time at or after 14:20 (tomorrow is published): the rest of today and all of tomorrow, up to 23:59, in ONE message
+    (so the separate tomorrow message is not sent as well). Before 14:20: the prices to the same time the next day, that hour
+    included; hours not published yet are forecast estimates. The same message for every recipient, at every time."""
     now, out = datetime.now(TZ), []
     for slot, t in schedule_times(s):
         for day in (now.date(), now.date() - timedelta(days=1)):  # yesterday too: the grace period may reach past midnight
@@ -648,15 +649,15 @@ def due_messages(s, uid):
             if tr.get("key") == key and (tr["n"] >= MAX_TRIES or time.time() - tr["at"] < RETRY_AFTER):
                 continue
             a = int(start.timestamp())
-            b = int((start + timedelta(days=1, hours=1)).timestamp())  # until the same time tomorrow, that hour included
-            # published by now: today until midnight; from 14:20 also tomorrow (released at 14:15, fetched at 14:20)
-            known = datetime.combine(day + timedelta(days=1 if (start.hour, start.minute) < FETCH_AT else 2), datetime.min.time(), TZ)
+            full = (start.hour, start.minute) >= FETCH_AT  # tomorrow is published: today's rest + tomorrow in one message
+            known = datetime.combine(day + timedelta(days=2 if full else 1), datetime.min.time(), TZ)  # published by now
+            b = int(known.timestamp()) if full else int((start + timedelta(days=1, hours=1)).timestamp())  # next midnight but one / same time tomorrow, that hour included
             need = min(b, int(known.timestamp()))
             rows = db.execute("SELECT ts, spot FROM prices WHERE ts>=? ORDER BY ts", (a - 3600,)).fetchall()
             if not rows or rows[-1][0] < need - 3600:  # what should be published is not yet: wait for it
                 if late < PARTIAL_AFTER or not rows or rows[-1][0] < a:
                     continue
-            msg = period_message(s, a, b, rows)
+            msg = period_message(s, a, b, rows, to=b - 60 if full else None)  # "to" reads 23:59
             if msg:
                 out.append({"slot": slot, "key": key, "time": t, "msg": msg})
     return out + tomorrow_message(s, uid, now)
@@ -668,6 +669,8 @@ def tomorrow_message(s, uid, now=None):
     now = now or datetime.now(TZ)
     if not s.get("tomorrow_on") or (now.hour, now.minute) < FETCH_AT:
         return []
+    if any(tuple(map(int, t.split(":"))) >= FETCH_AT for _, t in schedule_times(s)):
+        return []  # a send time from 14:20 on already sends the rest of today and all of tomorrow: one message, not two
     day = now.date() + timedelta(days=1)
     key = day.isoformat()
     tr = kv_get(f"tries:{uid}:tomorrow") or {}
