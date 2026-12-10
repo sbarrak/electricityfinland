@@ -149,7 +149,8 @@ def tomorrow_at(monkeypatch, now, last_price, **extra):
     main.db.execute("DELETE FROM prices")
     main.db.execute("DELETE FROM kv WHERE k LIKE 'extra_sent:%' OR k LIKE 'tries:%'")
     main.upsert("prices", [(t, 5.0) for t in range(ts(2026, 11, 10, 0), last_price + 1, 900)])
-    return main.tomorrow_message({**main.DEFAULTS, "sched_v2": True, **extra}, 906)
+    # no send time from 14:20 on (that one carries tomorrow itself), so the tomorrow message stands alone
+    return main.tomorrow_message({**main.DEFAULTS, "sched_v2": True, "extra_time_1": "", **extra}, 906)
 
 
 def test_tomorrows_prices_are_sent_once_the_whole_day_is_fetched(monkeypatch):
@@ -164,5 +165,22 @@ def test_tomorrows_prices_are_sent_once_the_whole_day_is_fetched(monkeypatch):
     assert "Wed 11.11. 00:00 – Wed 11.11. 23:59" in m["text"] and m["subject"].endswith("Wed 11.11.")
     assert "00:00  9.10" in m["text"] and "23:00  9.10" in m["text"] and "Tue 10.11." not in m["text"]
     main.record_send(906, due, {"x WhatsApp": "sent"})
-    assert main.tomorrow_message({**main.DEFAULTS}, 906) == []  # once per day
+    assert main.tomorrow_message({**main.DEFAULTS, "extra_time_1": ""}, 906) == []  # once per day
     assert tomorrow_at(monkeypatch, (23, 59), tomorrow)  # tomorrow_at clears the record; still sent late in the evening
+
+
+def test_a_14_25_send_time_sends_one_message_with_the_rest_of_today_and_tomorrow(monkeypatch):
+    tomorrow = ts(2026, 11, 11, 23, 45)
+    monkeypatch.setattr(main, "datetime", At)
+    At.fixed = At(2026, 11, 10, 14, 30, tzinfo=HELSINKI)
+    main.db.execute("DELETE FROM prices")
+    main.db.execute("DELETE FROM kv WHERE k LIKE 'extra_sent:%' OR k LIKE 'tries:%'")
+    main.upsert("prices", [(t, 5.0) for t in range(ts(2026, 11, 10, 0), tomorrow + 1, 900)])
+    s = {**main.DEFAULTS, "sched_v2": True, "tomorrow_on": True, "extra_time_1": "14:25"}
+    [due] = main.due_messages(s, 907)  # exactly one: no separate "tomorrow" message
+    assert due["slot"] == "extra:0"
+    txt = due["msg"]["text"]
+    assert "Tue 10.11. 14:25 – Wed 11.11. 23:59" in txt and "Tue 10.11." in txt and "Wed 11.11." in txt and "23:00" in txt
+    assert main.tomorrow_message(s, 907) == []
+    s["extra_time_1"] = "09:00"  # an earlier time does not cover tomorrow: the tomorrow message is still its own
+    assert [d["slot"] for d in main.tomorrow_message(s, 907)] == ["tomorrow"]

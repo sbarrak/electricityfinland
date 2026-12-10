@@ -223,14 +223,15 @@
       const tr = get('tries_' + slot, {});
       if (tr.key === key && (tr.n >= MAX_TRIES || now() - tr.at < RETRY_AFTER)) continue;
       const a = start / 1000, y = start.getFullYear(), mo = start.getMonth(), d = start.getDate();
-      const b = new Date(y, mo, d + 1, start.getHours() + 1, start.getMinutes()) / 1000;  // until the same time tomorrow, that hour included
-      // published by now: today until midnight; from 14:20 also tomorrow (released at 14:15, fetched at 14:20)
-      const need = Math.min(b, new Date(y, mo, d + (start.getHours() * 60 + start.getMinutes() < FETCH_AT ? 1 : 2)) / 1000);
+      const full = start.getHours() * 60 + start.getMinutes() >= FETCH_AT;  // tomorrow is published: today's rest + tomorrow in ONE message
+      const known = new Date(y, mo, d + (full ? 2 : 1)) / 1000;  // published by now: today until midnight; from 14:20 also tomorrow
+      const b = full ? known : new Date(y, mo, d + 1, start.getHours() + 1, start.getMinutes()) / 1000;  // else until the same time tomorrow, that hour included
+      const need = Math.min(b, known);
       const list = rows('prices', a - 3600);
       if (!list.length || list.at(-1)[0] < need - 3600) {  // what should be published is not yet: wait for it
         if (late < PARTIAL_AFTER || !list.length || list.at(-1)[0] < a) continue;
       }
-      const msg = periodMessage(s, a, b, list);
+      const msg = periodMessage(s, a, b, list, false, full ? b - 60 : null);  // "to" reads 23:59
       if (msg) out.push({ slot, key, time: t, msg });
     }
     return out.concat(tomorrowMessage(s));
@@ -238,6 +239,7 @@
   function tomorrowMessage(s) {  // mirrors tomorrow_message() in app/main.py: tomorrow's 00:00-23:59 once all of it is stored, from 14:20
     const n = new Date();
     if (!s.tomorrow_on || n.getHours() * 60 + n.getMinutes() < FETCH_AT) return [];
+    if (scheduleTimes(s).some(([, t]) => +t.slice(0, 2) * 60 + +t.slice(3) >= FETCH_AT)) return [];  // a send time from 14:20 on already sends tomorrow too: one message, not two
     const slot = 'tomorrow', key = isoDay(midnight(1)), tr = get('tries_' + slot, {});
     if (get('sent_' + slot) === key || (tr.key === key && (tr.n >= MAX_TRIES || now() - tr.at < RETRY_AFTER))) return [];
     const a = midnight(1) / 1000, b = midnight(2) / 1000, list = rows('prices', a - 3600);
