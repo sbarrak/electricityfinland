@@ -36,6 +36,15 @@ enum Sender {
         return out
     }
 
+    /// What CallMeBot answered, without the number and message it echoes first: the reason comes after them.
+    private static func reason(_ page: String) -> String {
+        var text = page
+        for pattern in ["(?s)<p>(Message to|Text to send):.*?(?=<p|$)", "<[^>]*>"] {
+            text = text.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
+        }
+        return String(text.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200))
+    }
+
     private static func whatsapp(_ r: Recipient, _ text: String) async -> String {
         do {
             for (i, part) in Msg.waParts(text).enumerated() {
@@ -43,8 +52,10 @@ enum Sender {
                 let u = "https://api.callmebot.com/whatsapp.php?phone=\(Msg.urlEncode(r.phone))&apikey=\(Msg.urlEncode(r.apikey))&text=\(Msg.urlEncode(part))"
                 guard let url = URL(string: u) else { return "failed: invalid number or key" }
                 var req = URLRequest(url: url); req.timeoutInterval = 30
-                let (_, resp) = try await URLSession.shared.data(for: req)
-                if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) { return "failed: CallMeBot answered \(h.statusCode)" }
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                if let h = resp as? HTTPURLResponse, h.statusCode != 200 {   // errors can be 2xx too: an invalid key answers 203
+                    return "failed: CallMeBot answered \(h.statusCode) \(reason(String(decoding: data, as: UTF8.self)))"
+                }
             }
             return "sent (check the phone)"
         } catch { return "failed: \(error.localizedDescription)" }

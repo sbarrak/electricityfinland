@@ -208,3 +208,16 @@ def test_history_backfill_follows_the_sahkotin_redirect(monkeypatch):
     assert asyncio.run(run()) == 1
     assert len(calls) == 2
     assert main.db.execute("SELECT spot FROM prices WHERE ts=?", (main.ts_of("2026-11-01T10:00:00.000Z"),)).fetchone()[0] == 4.2
+
+
+def test_a_failed_whatsapp_shows_callmebots_reason_not_the_echoed_message():
+    reply = ("<p>Message to: +358401234567<p>Text to send: " + "01:00 5.00\n" * 40 +
+             '<p style="color:red"><b>APIKey is invalid.</b> Please create a new one.')
+
+    class Client:
+        async def get(self, url, params):
+            return type("R", (), {"status_code": 203, "text": reply})()
+
+    s = {**main.DEFAULTS, "recipients": [{"name": "Me", "phone": "+358401234567", "apikey": "1", "email": ""}]}
+    out = asyncio.run(main.notify(Client(), s, {"subject": "x", "wa": "x", "text": "x"}, force="whatsapp"))
+    assert out["Me WhatsApp"] == "failed: 203 APIKey is invalid. Please create a new one."
