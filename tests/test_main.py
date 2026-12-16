@@ -221,3 +221,15 @@ def test_a_failed_whatsapp_shows_callmebots_reason_not_the_echoed_message():
     s = {**main.DEFAULTS, "recipients": [{"name": "Me", "phone": "+358401234567", "apikey": "1", "email": ""}]}
     out = asyncio.run(main.notify(Client(), s, {"subject": "x", "wa": "x", "text": "x"}, force="whatsapp"))
     assert out["Me WhatsApp"] == "failed: 203 APIKey is invalid. Please create a new one."
+
+
+def test_a_refused_message_is_not_sent_even_when_the_status_is_200():
+    reply = "<p>Message to: +358000000000<p>Text to send: x<p>You have 0 messages left.<p>Message not sent"
+
+    class Client:
+        async def get(self, url, params):
+            return type("R", (), {"status_code": 200, "text": reply})()
+
+    s = {**main.DEFAULTS, "recipients": [{"name": "Me", "phone": "+358000000000", "apikey": "1", "email": ""}]}
+    out = asyncio.run(main.notify(Client(), s, {"subject": "x", "wa": "x", "text": "x"}, force="whatsapp"))
+    assert out["Me WhatsApp"] == "failed: 200 You have 0 messages left. Message not sent"

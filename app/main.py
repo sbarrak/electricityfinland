@@ -427,7 +427,8 @@ async def notify(c, s, m, force=None):
                             await asyncio.sleep(3)
                         res = await c.get("https://api.callmebot.com/whatsapp.php",
                                           params={"phone": r["phone"], "text": part, "apikey": r["apikey"]})
-                        if not (res.status_code == 200 and "error" not in res.text.lower()):
+                        said = res.text.lower()  # a used-up quota says "Message not sent", without the word "error"
+                        if res.status_code != 200 or "error" in said or "message not sent" in said:
                             raise RuntimeError(f"{res.status_code} {callmebot_reason(res.text)}")
                     out[f"{who} WhatsApp"] = "sent"
                 except Exception as e:

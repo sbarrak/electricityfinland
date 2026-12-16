@@ -53,8 +53,10 @@ enum Sender {
                 guard let url = URL(string: u) else { return "failed: invalid number or key" }
                 var req = URLRequest(url: url); req.timeoutInterval = 30
                 let (data, resp) = try await URLSession.shared.data(for: req)
-                if let h = resp as? HTTPURLResponse, h.statusCode != 200 {   // errors can be 2xx too: an invalid key answers 203
-                    return "failed: CallMeBot answered \(h.statusCode) \(reason(String(decoding: data, as: UTF8.self)))"
+                let page = String(decoding: data, as: UTF8.self)
+                // errors can be 2xx too: an invalid key answers 203, a used-up quota says "Message not sent"
+                if let h = resp as? HTTPURLResponse, h.statusCode != 200 || page.localizedCaseInsensitiveContains("message not sent") {
+                    return "failed: CallMeBot answered \(h.statusCode) \(reason(page))"
                 }
             }
             return "sent (check the phone)"
