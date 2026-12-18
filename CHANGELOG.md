@@ -3,6 +3,7 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
+- WhatsApp messages are short: the summary, the limit lines and the 3 cheapest and 3 most expensive hours, in one part instead of several (CallMeBot's free messages are limited). Email keeps every hour.
 - Apple app: WhatsApp (CallMeBot) and email (EmailJS) messages with recipients, up to 3 send times, tomorrow's prices 00:00–23:59, custom texts, retries and test messages.
 - Apple app: the tomorrow's-prices notification waits until all of tomorrow is stored and lists every hour, 00:00–23:59.
 - As soon as tomorrow's prices are fetched (about 14:20), they are sent once, 00:00–23:59, by email and WhatsApp to every recipient. On by default; switch it off in Settings → Schedule.

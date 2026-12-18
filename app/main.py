@@ -515,7 +515,20 @@ def window_fields(s, kind, w):
 
 MARK = {"high": "⬆️", "low": "⬇️"}  # after the price, so the times and prices line up on every row
 KEY = {"high": "above upper limit", "low": "below lower limit"}
-BOLD = {"title", "alert_high", "alert_low", "row_high", "row_low"}
+BOLD = {"title", "head", "alert_high", "alert_low", "row_high", "row_low"}
+
+
+def wa_extremes(hours):
+    """The short WhatsApp list (CallMeBot's free messages are few and long texts use several): the 3 cheapest and the 3 most
+    expensive hours of the period instead of every hour. The day is added to the time when the period has more than one day.
+    Mirrors waExtremes() in web/costs.js."""
+    k = min(3, len(hours) // 2)
+    if not k:
+        return []
+    multi = dayname(hours[0]["t"]) != dayname(hours[-1]["t"])
+    row = lambda h: ("row", f"{daystamp(h['t']) if multi else fmt(h['t'])}  {h['p']:.2f}")
+    return [[("head", "Cheapest hours")] + [row(h) for h in sorted(hours, key=lambda h: (h["p"], h["t"]))[:k]],
+            [("head", "Most expensive hours")] + [row(h) for h in sorted(hours, key=lambda h: (-h["p"], h["t"]))[:k]]]
 
 
 def compose(s, rows, a, b, test=False, note="", est=None, est_end=None, to=None):
@@ -524,7 +537,7 @@ def compose(s, rows, a, b, test=False, note="", est=None, est_end=None, to=None)
     Always: a summary and the hourly prices. A high / low limit that is switched on and crossed adds one line for every
     period at or above / below it (also one that began before a), a key with the limits, and highlights those hours in the list
     with an arrow and how far the price is past the limit.
-    Returns {"subject", "wa" (WhatsApp, *bold*), "text" (plain email), "html", "alert"}. Mirrors composeMessage() in web/costs.js."""
+    Returns {"subject", "wa" (WhatsApp, *bold*, the 3 cheapest and most expensive hours instead of every hour), "text" (plain email), "html", "alert"}. Mirrors composeMessage() in web/costs.js."""
     hours = hourly(s, rows, a, b)
     if not hours:
         return None
@@ -579,9 +592,10 @@ def compose(s, rows, a, b, test=False, note="", est=None, est_end=None, to=None)
                 day = dayname(h["t"])
                 rowsec.append(("day", day))
             rowsec.append(("row", f"{fmt(h['t'])}  ~{h['p']:.2f}"))
+    wa_sections = sections + wa_extremes(hours)  # WhatsApp: the extremes, email: every hour
     sections.append(rowsec)
     return {"subject": ("[TEST] " if test else "") + f"Electricity prices {dayname(a)}" + (" · price alert" if spans else ""),
-            "wa": "\n\n".join("\n".join(f"*{t}*" if k in BOLD and t else t for k, t in sec) for sec in sections),
+            "wa": "\n\n".join("\n".join(f"*{t}*" if k in BOLD and t else t for k, t in sec) for sec in wa_sections),
             "text": "\n\n".join("\n".join(t for _, t in sec) for sec in sections),
             "html": render_html(sections), "alert": bool(spans)}
 

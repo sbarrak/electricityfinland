@@ -94,6 +94,16 @@ function hourlyPrices(s, rows, a, b) {
 // b..estEnd after the hourly prices (the summary and the limits use only the published prices a..b).
 // Returns {subject, wa (WhatsApp, *bold*), text (plain)}. Mirrors compose() in app/main.py.
 const EST_HEADING = 'Estimates (forecast, not published yet)';
+// The short WhatsApp list (CallMeBot's free messages are few and long texts use several): the 3 cheapest and the 3 most expensive hours
+// instead of every hour; the day is added to the time when the period has more than one day. Mirrors wa_extremes() in app/main.py.
+function waExtremes(hours) {
+  const k = Math.min(3, Math.floor(hours.length / 2));
+  if (!k) return [];
+  const multi = dayName(hours[0].t) !== dayName(hours.at(-1).t), row = h => ['row', `${multi ? daystamp(h.t) : hhmm(h.t)}  ${h.p.toFixed(2)}`];
+  return [[['head', 'Cheapest hours'], ...[...hours].sort((x, y) => x.p - y.p || x.t - y.t).slice(0, k).map(row)],
+          [['head', 'Most expensive hours'], ...[...hours].sort((x, y) => y.p - x.p || x.t - y.t).slice(0, k).map(row)]];
+}
+
 function composeMessage(s, rows, a, b, { test = false, note = '', est = null, estEnd = null, to = null } = {}) {
   const hours = hourlyPrices(s, rows, a, b);
   if (!hours.length) return null;
@@ -139,9 +149,10 @@ function composeMessage(s, rows, a, b, { test = false, note = '', est = null, es
     if (dayName(h.t) !== day) { day = dayName(h.t); list.push(['day', day]); }
     list.push(['row', `${hhmm(h.t)}  ~${h.p.toFixed(2)}`]);
   }
+  const waSections = sections.concat(waExtremes(hours));  // WhatsApp: the extremes, email: every hour
   sections.push(list);
-  const bold = new Set(['title', 'alert_high', 'alert_low', 'row_high', 'row_low']);
+  const bold = new Set(['title', 'head', 'alert_high', 'alert_low', 'row_high', 'row_low']);
   return { subject: (test ? '[TEST] ' : '') + `Electricity prices ${dayName(a)}` + (spans.length ? ' · price alert' : ''),
-    wa: sections.map(sec => sec.map(([k, t]) => bold.has(k) && t ? `*${t}*` : t).join('\n')).join('\n\n'),
+    wa: waSections.map(sec => sec.map(([k, t]) => bold.has(k) && t ? `*${t}*` : t).join('\n')).join('\n\n'),
     text: sections.map(sec => sec.map(([, t]) => t).join('\n')).join('\n\n'), alert: spans.length > 0 };
 }
