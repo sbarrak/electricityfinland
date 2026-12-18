@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mockup · leaner Explore tab</title>
+<style>
+:root{--bg:#edf1f6;--card:#fff;--card2:#e6ecf3;--fg:#0a1120;--ink2:#34425a;--muted:#66758c;--grid:#e3e9f0;--line:#c8d2de;--strong:#b4c0cf;
+  --accent:#1360c4;--past:#8a919c;--fixed:#7353db;--est:#e08a3c;--hi:#d63e35;--lo:#1f9a63;--wind:#bf940f;--wind-bg:rgba(191,148,15,.14);--border:#dde4ed;--shadow:0 1px 2px rgba(10,17,32,.05),0 6px 24px rgba(10,17,32,.05)}
+@media (prefers-color-scheme:dark){:root{--bg:#0a1120;--card:#0f1a2e;--card2:#16233b;--fg:#e7eef9;--ink2:#b8c4d8;--muted:#8392aa;--grid:#1a2740;--line:#2a3a58;--strong:#34476a;
+  --accent:#86c8ff;--past:#6d7890;--fixed:#a993ff;--est:#f3b781;--hi:#ff6b62;--lo:#43d197;--wind:#e9c45a;--wind-bg:rgba(233,196,90,.12);--border:#1c2a44;--shadow:none}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 Manrope,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;border:0;background:transparent;cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.sp{flex:1}
+.mockbar{display:flex;gap:10px;align-items:center;justify-content:center;padding:6px 12px;background:var(--fg);color:var(--bg);font-size:.8rem}
+.mockbar button{padding:3px 12px;border-radius:99px;border:1px solid transparent}
+.mockbar button[aria-pressed="true"]{border-color:currentColor;font-weight:700}
+header{display:flex;align-items:center;gap:18px;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--border)}
+header b,.basis{white-space:nowrap}
+header b{font-weight:800}
+header nav{display:flex;gap:16px;color:var(--muted);font-weight:600}
+header nav .on{color:var(--fg)}
+.basis{padding:5px 12px;border:1px solid var(--line);border-radius:99px;font-size:.84rem;color:var(--ink2)}
+main{display:flex;flex-direction:column;gap:10px;max-width:1400px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:20px;box-shadow:var(--shadow);min-width:0}
+.chartcard{display:flex;flex-direction:column;height:calc(100vh - 226px);min-height:440px;padding:10px 14px 8px}
+
+/* one toolbar row */
+.bar{display:flex;align-items:center;gap:8px;position:relative}
+.seg{display:inline-flex;padding:3px;gap:2px;background:var(--card2);border-radius:99px}
+.seg button{padding:4px 14px;border-radius:99px;min-height:30px;color:var(--ink2);font-weight:600;font-size:.88rem}
+.seg button[aria-pressed="true"]{background:var(--card);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.pill{min-height:36px;padding:0 14px;border-radius:99px;border:1px solid var(--line);font-weight:600;font-size:.88rem;white-space:nowrap}
+.icon{width:36px;height:36px;border-radius:99px;border:1px solid var(--line);display:grid;place-items:center;flex:none}
+.icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.menu{position:absolute;top:calc(100% + 6px);right:0;z-index:5;width:240px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.22)}
+.menu h4{margin:8px 10px 4px;font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.menu button{display:flex;width:100%;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;text-align:left}
+.menu button:hover{background:var(--card2)}
+.menu button[aria-checked="true"]::after{content:"✓";color:var(--accent);font-weight:800}
+.dates{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;margin:6px 10px 8px;font-size:.84rem;color:var(--muted)}
+.dates input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 8px;min-width:0}
+.key{margin:4px 10px 8px;display:grid;gap:5px;font-size:.84rem;color:var(--ink2)}
+.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+
+/* phone only: one-line readout; wider screens show the breakdown card instead */
+.readout{display:none;flex-wrap:wrap;gap:2px 14px;align-items:baseline;margin:10px 2px 4px;min-height:28px;color:var(--ink2);font-size:.9rem}
+.readout b{color:var(--fg);font-size:1.35rem;font-weight:800}
+.readout small{color:var(--muted)}
+.plot{flex:1;min-height:0;position:relative}
+.plot svg{display:block;width:100%;height:100%;touch-action:manipulation}
+.plot text{fill:var(--muted);font-size:11px;font-family:inherit}
+.stamp{margin:2px 2px 0;color:var(--muted);font-size:.76rem;text-align:right}
+.other{flex:1;display:grid;place-items:center;text-align:center;color:var(--muted)}
+
+/* breakdown: a card above the chart with fixed columns, so nothing moves when the label or the numbers change */
+.bd{display:grid;grid-template-columns:210px auto 1fr;gap:0 28px;align-items:center;height:98px;padding:8px 18px}
+.bd .when{color:var(--muted);font-size:.84rem;white-space:nowrap}
+.bd .total{font-size:2rem;font-weight:800;line-height:1.15;white-space:nowrap}
+.bd .total small{font-size:.9rem;font-weight:600;color:var(--muted);margin-left:6px}
+.bd .ex{color:var(--muted);font-size:.82rem}
+.stack{display:none;height:8px;border-radius:99px;overflow:hidden;gap:2px;margin:12px 0 10px}
+.rows{display:grid;grid-auto-flow:column;grid-template-rows:repeat(3,auto);grid-auto-columns:184px;gap:3px 28px;font-size:.9rem}
+.rows div{display:flex;align-items:center;gap:8px}
+.rows i{width:9px;height:9px;border-radius:3px;flex:none}
+.rows span:last-child{margin-left:auto;font-weight:700}
+.extra{justify-self:end;text-align:right;font-size:.84rem;color:var(--muted)}
+.extra b{display:block;color:var(--fg);min-height:1.4em}
+.close{display:none}
+.scrim{display:none}
+
+/* phone: the chart gets the screen, the breakdown slides up */
+@media (max-width:599px){
+  header{padding:8px 12px;gap:10px}
+  header nav{position:fixed;left:0;right:0;bottom:0;z-index:3;justify-content:space-around;padding:12px 4px calc(12px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--border);font-size:.8rem}
+  main{padding:8px 8px 64px}
+  .readout{display:flex}
+  .bar{flex-wrap:wrap}
+  .pill.custom{order:9;flex:1 0 100%}
+  .chartcard{height:calc(100vh - 168px);min-height:420px;padding:8px 8px 6px}
+  .bar{gap:4px}
+  .seg button{padding:4px 7px;font-size:.78rem}
+  .pill{padding:0 8px;font-size:.78rem}
+  .icon{width:34px;height:34px}
+  .bd{display:block;height:auto;padding:16px 18px;position:fixed;left:0;right:0;bottom:0;z-index:12;border-radius:20px 20px 0 0;transform:translateY(105%);visibility:hidden;transition:transform .22s,visibility .22s;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+  .bd.open{transform:none;visibility:visible}
+  .bd .total{margin-top:6px;font-size:2.4rem}
+  .stack{display:flex}
+  .rows{grid-auto-flow:row;grid-template-rows:none;grid-auto-columns:auto;gap:7px}
+  .extra{display:none}
+  .close{display:block;float:right;font-size:1.1rem;padding:0 4px}
+  .scrim.open{display:block;position:fixed;inset:0;z-index:11;background:rgba(0,0,0,.35)}
+  .stamp{display:none}
+}
+
+.today{padding:14px;text-align:center}
+.today img{max-width:100%;border:1px solid var(--border);border-radius:12px}
+</style>
+</head>
+<body>
+<div class="mockbar">Mockup · example data
+  <button type="button" data-ver="new" aria-pressed="true">Proposed</button>
+  <button type="button" data-ver="old" aria-pressed="false">Today</button>
+</div>
+
+<div class="today" id="old" hidden>
+  <picture><source media="(max-width:599px)" srcset="shots/explore-today-phone.jpg"><img src="shots/explore-today-desktop.jpg" alt="The Explore tab as it is today"></picture>
+</div>
+
+<div id="new">
+<header><b>⚡ Spot price FI</b><nav><span>Now</span><span class="on">Explore</span><span>Usage</span><span>Alerts</span><span>Settings</span></nav><span class="sp"></span><span class="basis">Total · incl. VAT</span></header>
+<main>
+  <aside class="card bd num" id="bd"></aside>
+  <section class="card chartcard">
+    <div class="bar">
+      <div class="seg" id="view"><button type="button" aria-pressed="true" data-v="chart">Chart</button><button type="button" aria-pressed="false" data-v="estimate">Estimate</button><button type="button" aria-pressed="false" data-v="table">Table</button></div>
+      <span class="sp"></span>
+      <button type="button" class="pill" id="periodBtn" data-menu="periodMenu" aria-expanded="false">−1 … +2 days ▾</button>
+      <button type="button" class="icon" data-menu="styleMenu" aria-expanded="false" aria-label="Chart style"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></button>
+      <button type="button" class="icon" data-menu="moreMenu" aria-expanded="false" aria-label="More options"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
+
+      <div class="menu" id="periodMenu" hidden>
+        <button type="button" role="menuitemradio" aria-checked="true" data-label="−1 … +2 days">Yesterday to +2 days</button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-label="Last week">Last week</button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-label="Last month">Last month</button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-label="Last 3 months">Last 3 months</button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-label="Last year">Last year</button>
+        <button type="button" role="menuitemradio" aria-checked="false" id="pick">Pick dates…</button>
+        <div class="dates" id="dates" hidden><label for="from">From</label><input type="date" id="from" value="2026-12-06"><label for="to">To</label><input type="date" id="to" value="2026-12-09"></div>
+      </div>
+      <div class="menu" id="styleMenu" hidden>
+        <button type="button" role="menuitemradio" aria-checked="true">15-minute bars</button>
+        <button type="button" role="menuitemradio" aria-checked="false">Hourly with range</button>
+        <button type="button" role="menuitemradio" aria-checked="false">Heatmap</button>
+        <button type="button" role="menuitemradio" aria-checked="false">Cheapest hours</button>
+        <button type="button" role="menuitemradio" aria-checked="false">Typical day</button>
+        <button type="button" role="menuitemradio" aria-checked="false">Calendar</button>
+        <button type="button" role="menuitemradio" aria-checked="false">Price vs wind</button>
+      </div>
+      <div class="menu" id="moreMenu" hidden>
+        <h4>Show</h4>
+        <button type="button" role="menuitemcheckbox" aria-checked="false" data-opt="avg">Average line</button>
+        <button type="button" role="menuitemcheckbox" aria-checked="true" data-opt="wind">Wind power</button>
+        <button type="button" role="menuitemcheckbox" aria-checked="true" data-opt="wx">Weather</button>
+        <button type="button">Export…</button>
+        <h4>Colours</h4>
+        <div class="key"><span><i style="background:var(--past)"></i>Past price</span><span><i style="background:var(--fixed)"></i>Published, still to come</span><span><i style="background:var(--est)"></i>Estimate</span><span><i style="background:var(--hi)"></i>At or above your high limit</span><span><i style="background:var(--lo)"></i>At or below your low limit</span></div>
+      </div>
+    </div>
+    <div class="readout num" id="readout" aria-live="polite"></div>
+    <div class="plot" id="plot" tabindex="0" aria-label="Price chart. Use the arrow keys to move between quarters."></div>
+    <div class="other" id="other" hidden></div>
+    <p class="stamp">Updated 7.12. 19:15</p>
+  </section>
+</main>
+<div class="scrim" id="scrim"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const VAT = 1.255, TAX = 2.827, HIGH = 20, LOW = 2;
+const DAYS = ['Sun 6.12.', 'Mon 7.12.', 'Tue 8.12.', 'Wed 9.12.'];
+const NOW = 96 + 76, PUB = 288;            // 7.12. 19:00; published until the end of 8.12.
+const line = pts => i => { const h = i / 4; let k = 1; while (k < pts.length - 1 && pts[k][0] < h) k++; const [a, p] = pts[k - 1], [b, q] = pts[k]; return p + (q - p) * Math.min(1, (h - a) / (b - a)); };
+const price = line([[0,3.45],[6,3.2],[12,3.6],[24,3.5],[28,3.15],[40,3.45],[54,3.4],[62,3.9],[66,3.55],[68,4.2],[71,5.6],[72,9.5],[72.25,11],[75,11],[79,15],[81,23.5],[82,23.7],[83,17],[85,16.5],[89,19.3],[91,17],[93,13],[96,9.4]]);
+const wind = line([[0,5500],[12,7200],[24,5000],[36,7000],[50,6100],[62,6800],[70,4000],[78,700],[84,200],[90,1400],[96,4000]]);
+const P = Array.from({length: 384}, (_, i) => +price(i).toFixed(2)), W = Array.from({length: 384}, (_, i) => Math.round(wind(i)));
+const SKY = [['☁',4],['☁',4],['⛅',5],['☁',6],['☁',7],['☁',7],['⛅',6],['☁',6],['☾',5],['☁',6],['⛅',6],['☁',6],['☁',4],['☾',3],['⛅',3],['☁',4]];
+const CHEAP = [228, 240];                  // cheapest 3 h still to come
+const show = {avg: false, wind: true, wx: true};
+let sel = NOW;
+
+const hm = i => `${String(Math.floor((i % 96) / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`;
+const when = i => `${DAYS[Math.floor(i / 96)]} ${hm(i)}`;
+const kind = i => i >= PUB ? ['Estimate', '--est'] : i > NOW ? ['Published', '--fixed'] : i === NOW ? ['Now', '--fixed'] : ['Past', '--past'];
+const fill = i => P[i] >= HIGH ? '--hi' : P[i] <= LOW ? '--lo' : kind(i)[1];
+const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+
+function draw() {
+  const el = $('plot'), width = el.clientWidth, height = el.clientHeight;
+  if (!width || !height) return;
+  const narrow = width < 520, L = 30, R = 4, top = narrow ? 34 : 32, axis = 18, wxH = show.wx ? 34 : 0;
+  const windH = show.wind ? Math.round(height * .18) : 0, gap = show.wind ? 22 : 0;
+  const ph = height - top - axis - wxH - windH - gap, base = top + ph;
+  const x = i => L + i / 384 * (width - L - R), max = Math.ceil(Math.max(...P) / 5) * 5, y = v => base - v / max * ph;
+  const text = (tx, ty, s, extra = '') => `<text x="${tx}" y="${ty}" ${extra}>${s}</text>`;
+  const rule = (x1, y1, x2, y2, c, extra = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(${c})" ${extra}/>`;
+  let s = '';
+  for (let v = 0; v <= max; v += 5) s += rule(L, y(v), width - R, y(v), '--grid') + text(L - 6, y(v) + 4, v, 'text-anchor="end"');
+  s += text(0, 11, 'c/kWh');
+  // day names and averages sit above the plot, where nothing can cross them
+  DAYS.forEach((d, n) => {
+    const mid = x(n * 96 + 48), avg = mean(P.slice(n * 96, n * 96 + 96)).toFixed(1);
+    s += text(mid, narrow ? 14 : 12, narrow ? d.slice(0, 3) : d, 'text-anchor="middle" style="fill:var(--fg);font-weight:700"');
+    s += text(mid, narrow ? 27 : 25, `${n === 3 ? '≈ ' : 'avg '}${avg}`, 'text-anchor="middle"');
+    if (n) s += rule(x(n * 96), top, x(n * 96), height - axis - wxH, '--strong');
+  });
+  s += `<rect x="${x(CHEAP[0])}" y="${top}" width="${x(CHEAP[1]) - x(CHEAP[0])}" height="${ph}" fill="var(--lo)" opacity=".14"/>`;
+  s += text(x(CHEAP[0]) + (x(CHEAP[1]) - x(CHEAP[0])) / 2, top + 14, 'cheapest 3 h', 'text-anchor="middle" style="fill:var(--lo);font-weight:700"');
+  const bw = (width - L - R) / 384;
+  P.forEach((v, i) => s += `<rect x="${x(i)}" y="${y(v)}" width="${Math.max(bw * .8, .6)}" height="${base - y(v)}" fill="var(${fill(i)})" opacity="${i >= PUB ? .6 : 1}"/>`);
+  s += rule(L, y(HIGH), width - R, y(HIGH), '--hi', 'stroke-dasharray="4 4"') + rule(L, y(LOW), width - R, y(LOW), '--lo', 'stroke-dasharray="4 4"');
+  if (show.avg) { const a = mean(P); s += rule(L, y(a), width - R, y(a), '--fg', 'stroke-dasharray="2 3"') + text(L + 4, y(a) - 4, `avg ${a.toFixed(2)}`); }
+  if (show.wind) {
+    const wt = base + gap, wy = v => wt + windH - v / 8000 * windH, pts = W.map((v, i) => `${x(i)},${wy(v)}`).join(' ');
+    s += `<polygon points="${L},${wt + windH} ${pts} ${x(383)},${wt + windH}" fill="var(--wind-bg)"/><polyline points="${pts}" fill="none" stroke="var(--wind)" stroke-width="1.5"/>`;
+    s += text(L, wt - 6, 'Wind power, MW') + text(L - 6, wt + windH, '0', 'text-anchor="end"') + text(L - 6, wy(6000) + 4, '6k', 'text-anchor="end"');
+  }
+  const ay = height - wxH - 5;
+  for (let i = 0; i < 384; i += narrow ? 96 : 48) s += text(x(i), ay, hm(i), i ? 'text-anchor="middle"' : '');
+  if (show.wx) SKY.forEach(([icon, ms], n) => {
+    if (narrow && n % 2) return;
+    const cx = x(n * 24 + 12);
+    s += text(cx, height - 17, icon, 'text-anchor="middle" style="font-size:15px;fill:var(--ink2)"') + text(cx, height - 3, `${ms} m/s`, 'text-anchor="middle"');
+  });
+  const bottom = height - axis - wxH, cx = x(sel) + bw / 2;
+  s += rule(cx, top, cx, bottom, '--fg', 'stroke-width="1.5"');
+  s += `<circle cx="${cx}" cy="${y(P[sel])}" r="3.5" fill="var(--card)" stroke="var(--fg)" stroke-width="1.5"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true">${s}</svg>`;
+  el._index = px => Math.max(0, Math.min(383, Math.floor((px - L) / (width - L - R) * 384)));
+}
+
+function detail() {
+  const v = P[sel], spot = (v - TAX) / VAT, [label] = kind(sel);
+  const level = v >= HIGH ? ' ▲ high' : v <= LOW ? ' ▼ low' : '';
+  $('readout').innerHTML = `<b>${v.toFixed(2)}</b><span>c/kWh${level}</span><span>${label === 'Now' ? 'Now · ' : ''}${when(sel)}</span><small>${label === 'Now' ? '' : label + ' · '}wind ${W[sel].toLocaleString('en')} MW</small>`;
+  const rows = [['Spot price', spot, 'var(--accent)'], [`VAT 25.5 %`, spot * .255, 'var(--fixed)'], ['Provider margin', 0, 'var(--wind)'], ['Transfer', 0, 'var(--lo)'], ['Electricity tax', TAX, 'var(--past)']].filter(r => Math.abs(r[1]) >= .005);
+  $('bd').innerHTML = `<button type="button" class="close" aria-label="Close">✕</button>
+    <div class="head"><div class="when">${label} · ${when(sel)}</div>
+    <div class="total">${v.toFixed(2)}<small>c/kWh</small></div>
+    <div class="ex">${(v / VAT).toFixed(2)} excl. VAT</div></div>
+    <div class="stack" style="width:100%">${rows.map(r => `<span style="flex:${Math.abs(r[1])};background:${r[2]}"></span>`).join('')}</div>
+    <div class="rows">${rows.map(r => `<div><i style="background:${r[2]}"></i><span>${r[0]}</span><span>${r[1].toFixed(2)}</span></div>`).join('')}</div>
+    <div class="extra"><b>${level}</b>Wind ${W[sel].toLocaleString('en')} MW</div>`;
+}
+
+const select = i => { sel = i; draw(); detail(); };
+const sheet = open => { $('bd').classList.toggle('open', open); $('scrim').classList.toggle('open', open); };
+const at = e => $('plot')._index(e.clientX - $('plot').getBoundingClientRect().left);
+$('plot').addEventListener('pointermove', e => { if (e.pointerType === 'mouse') select(at(e)); });
+$('plot').addEventListener('click', e => { select(at(e)); sheet(true); });
+$('plot').addEventListener('keydown', e => { const d = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (d) { e.preventDefault(); select(Math.max(0, Math.min(383, sel + d))); } });
+$('bd').addEventListener('click', e => { if (e.target.closest('.close')) sheet(false); });
+$('scrim').addEventListener('click', () => sheet(false));
+
+const closeMenus = keep => document.querySelectorAll('[data-menu]').forEach(b => { if (b.dataset.menu !== keep) { $(b.dataset.menu).hidden = true; b.setAttribute('aria-expanded', false); } });
+document.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click', () => {
+  const m = $(b.dataset.menu); closeMenus(b.dataset.menu); m.hidden = !m.hidden; b.setAttribute('aria-expanded', !m.hidden);
+}));
+document.addEventListener('click', e => { if (!e.target.closest('[data-menu],.menu')) closeMenus(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenus(); sheet(false); } });
+document.querySelectorAll('.menu button').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.opt) { show[b.dataset.opt] = !show[b.dataset.opt]; b.setAttribute('aria-checked', show[b.dataset.opt]); draw(); }
+  else if (b.getAttribute('role') === 'menuitemradio') {
+    b.parentNode.querySelectorAll('button[aria-checked]').forEach(o => o.setAttribute('aria-checked', o === b));
+    const custom = b.id === 'pick';
+    if (b.parentNode.id === 'periodMenu') { $('dates').hidden = !custom; custom ? period(true) : period(false, b.dataset.label); }
+    if (!custom) closeMenus();
+  }
+}));
+// the period button says what was chosen; picked dates are shown in full
+function period(custom, label) {
+  const day = id => $(id).value.split('-').reverse().map(Number).join('.');
+  $('periodBtn').classList.toggle('custom', custom);
+  $('periodBtn').textContent = `${custom ? `${day('from')} – ${day('to')}` : label} ▾`;
+}
+['from', 'to'].forEach(id => $(id).addEventListener('change', () => { if ($('from').value && $('to').value) period(true); }));
+$('view').addEventListener('click', e => {
+  const v = e.target.dataset.v; if (!v) return;
+  $('view').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+  $('plot').hidden = $('readout').hidden = v !== 'chart';
+  $('other').hidden = v === 'chart';
+  $('other').textContent = v === 'table' ? 'The table goes here, under the same single row of controls.' : 'Estimate vs actual goes here, under the same single row of controls.';
+  if (v === 'chart') draw();
+});
+document.querySelector('.mockbar').addEventListener('click', e => {
+  const v = e.target.dataset.ver; if (!v) return;
+  document.querySelectorAll('[data-ver]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ver === v));
+  $('new').hidden = v !== 'new'; $('old').hidden = v !== 'old';
+  if (v === 'new') draw();
+});
+new ResizeObserver(draw).observe($('plot'));
+detail();
+</script>
+</body>
+</html>

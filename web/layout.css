@@ -151,10 +151,67 @@ footer#status{max-width:1240px;margin:0 auto;width:100%;padding:0 max(16px,env(s
 /* ---------------------------------------------------------------- Explore and Usage (the chart card), the breakdown */
 .chartcard{padding:12px 14px}
 #exploreSlot #tabCons{display:none}
-#usageSlot .tabs,#usageSlot .chartstyle{display:none}
-.explore-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
-.explore-grid #breakdown{position:sticky;top:76px}
-@media (max-width:1199px){.explore-grid{grid-template-columns:minmax(0,1fr)}.explore-grid #breakdown{position:static}}
+#usageSlot #tabs{display:none}
+.explore-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+
+/* one row of controls with its menus */
+.bar{display:flex;align-items:center;gap:8px;position:relative;margin-bottom:8px}
+.bar .pill{min-height:38px;padding:4px 14px;font-size:.88rem;white-space:nowrap}
+.menu{position:absolute;top:calc(100% + 6px);right:0;z-index:20;width:min(280px,100%);max-height:70vh;overflow:auto;padding:8px;display:grid;gap:2px;
+  background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.22)}
+.menu[hidden]{display:none}
+.menu>button{display:flex;justify-content:space-between;align-items:center;background:none;color:var(--fg);border:0;border-radius:8px;min-height:36px;padding:6px 10px;text-align:left;font-weight:500}
+.menu>button:hover{background:var(--card2)}
+.menu>button[aria-pressed="true"]::after{content:"✓";color:var(--accent);font-weight:800}
+.menu>.sw{padding:6px 10px}
+.menu h4{margin:8px 10px 2px;font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.menu .zoom{flex-wrap:wrap;margin:0;padding:2px 10px}
+.menu details.legend{padding:4px 10px 6px}
+.dates{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;padding:6px 10px;font-size:.85rem;color:var(--muted)}
+.dates input{min-height:36px;padding:4px 8px;min-width:0}
+.ckey{display:grid;gap:4px;margin:8px 0 0;color:var(--ink2)}
+.ckey i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+.ckey .k-past{background:var(--user-price,var(--price-line))}.ckey .k-fix{background:var(--fixed)}.ckey .k-est{background:var(--est)}.ckey .k-hi{background:var(--hi)}.ckey .k-lo{background:var(--lo)}
+
+/* the price card above the chart: fixed columns and height, so nothing moves while the pointer is over the bars */
+#breakdown{position:relative;height:128px;overflow:hidden;padding:12px 18px}
+#breakdown .bdc{display:grid;grid-template-columns:230px auto minmax(0,1fr);gap:0 28px;align-items:center;height:100%}
+.bdc .when{color:var(--muted);font-size:.84rem;white-space:nowrap}
+.bdc .total{font-family:var(--font-num);font-size:2.1rem;font-weight:500;letter-spacing:-.03em;line-height:1.2;white-space:nowrap}
+.bdc .total small{font-family:var(--font);font-size:.85rem;letter-spacing:0;color:var(--muted);margin-left:6px}
+.bdc .ex{color:var(--muted);font-size:.8rem;white-space:nowrap}
+#breakdown .stack{display:none}
+.brows{display:grid;grid-auto-flow:column;grid-template-rows:repeat(4,auto);grid-auto-columns:186px;gap:2px 24px;font-size:.88rem;align-content:center}
+.brows div{display:flex;align-items:center;white-space:nowrap}
+.brows b{margin-left:auto;padding-left:8px;font-family:var(--font-num);font-weight:500}
+.bdc .extra{justify-self:end;display:grid;justify-items:end;gap:2px;min-width:0;max-width:100%;font-size:.82rem;color:var(--muted);text-align:right}
+.bdc .extra>*{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bdc .extra b.hi{color:var(--hi)}.bdc .extra b.lo{color:var(--lo)}
+#breakdown>.linkbtn{position:absolute;right:14px;bottom:6px}
+#sheetBody .bdc .stack{margin:12px 0 10px}
+#sheetBody .brows{grid-auto-flow:row;grid-template-rows:none;grid-auto-columns:auto;gap:8px}
+#sheetBody .bdc .extra{justify-self:start;justify-items:start;text-align:left;margin-top:12px}
+#sheetBody .bdc .extra>*{white-space:normal}
+@media (max-width:999px){
+  #breakdown{height:152px}
+  #breakdown .bdc{grid-template-columns:210px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:4px 16px}
+  #breakdown .brows{grid-auto-columns:minmax(0,186px)}
+  #breakdown .bdc .extra{grid-column:1/-1;justify-self:start;display:flex;gap:14px;text-align:left}
+}
+
+/* the chart takes the height that is left */
+#exploreSlot .plot .chartwrap,#exploreSlot .plot .vscroll,#exploreSlot .htmlview,#exploreSlot .gridwrap{height:clamp(360px,calc(100vh - 400px),760px);max-height:none}
+@media (min-width:600px){#exploreSlot .readout{display:none}}
+#exploreSlot .readout{height:3.8em;padding:2px 2px;background:none}
+@media (max-width:599px){
+  #breakdown{display:none}
+  #exploreSlot .chartcard{padding:10px 8px}
+  .bar{flex-wrap:wrap;gap:4px}
+  .bar .seg button{padding:4px 7px;font-size:.8rem}
+  .bar .pill{order:9;flex:1 0 100%;min-height:34px;font-size:.82rem}  /* a phone: the period gets its own row */
+  .bar .iconbtn{width:34px;min-width:34px;height:34px;min-height:34px}
+  #exploreSlot .plot .chartwrap,#exploreSlot .plot .vscroll,#exploreSlot .htmlview,#exploreSlot .gridwrap{height:clamp(360px,calc(100vh - 340px),640px)}
+}
 .infoline{margin:6px 0 0;color:var(--muted);font-size:.82rem}
 details.legend{margin-top:4px;color:var(--muted);font-size:.8rem}
 details.legend summary{cursor:pointer;font-weight:600;color:var(--ink2)}

@@ -170,7 +170,7 @@ function renderSchedule() {
   const l = sc.last;
   if (l) {
     const res = Object.entries(l.results || {}).map(([k, v]) => `${k}: ${v}`).join(' · ');
-    (l.ok ? lines : warn).push(`Last scheduled message (${l.time}), ${new Date(l.at * 1000).toLocaleString('fi-FI')}: ${l.ok ? 'sent' : 'not delivered to everyone'} — ${res}`);
+    (l.ok ? lines : warn).push(`Last scheduled message (${l.time}), ${dayFmt(l.at * 1000)} ${hm(l.at * 1000)}: ${l.ok ? 'sent' : 'not delivered to everyone'} — ${res}`);
   }
   el.innerHTML = lines.map(t => `<p class="hint">${t}</p>`).join('') + warn.map(t => `<p class="hint warn">⚠ ${esc(t)}</p>`).join('');
 }
@@ -390,19 +390,19 @@ function seg(id, cur, fn) {
 seg('mode', mode, v => { store('mode', mode = v); build(); });
 const markTab = seg('tabs', tab, v => onTab(v));
 function onTab(v) {  // also used by home.js: the Usage section is the Consumption tab
-  markTab(v); tab = v;
+  markTab(v); tab = v; hoverT = null; closeMenus();
   const c = D?.consumption;  // the Consumption tab opens on the last week of imported use when none is in view
   if (v === 'consumption' && c?.length && !c.some(r => r[0] * 1000 >= view.min && r[0] * 1000 < view.max)) {
-    const end = (c.at(-1)[0] + D.consRes) * 1000; view = { min: Math.max(c[0][0] * 1000, end - 7 * DAY), max: end }; $('#preset').value = 'custom';
+    const end = (c.at(-1)[0] + D.consRes) * 1000; view = { min: Math.max(c[0][0] * 1000, end - 7 * DAY), max: end }; setPreset('custom');
   }
   build();
 }
 const check = (id, cur, fn) => { $('#' + id).checked = cur; $('#' + id).onchange = e => fn(e.target.checked); };
 check('vat', vat, v => { vat = v; store('vat', v ? '1' : '0'); build(); });
 check('avg', avgOn, v => { avgOn = v; store('avg', v ? '1' : '0'); update(); });
-function setStyle(v) { store('style', chartStyle = v); $('#style').value = v; build(); }
-$('#style').value = chartStyle;
-$('#style').onchange = e => setStyle(e.target.value);
+const markStyle = () => $$('#styleMenu [data-s]').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === chartStyle));
+function setStyle(v) { store('style', chartStyle = v); markStyle(); build(); }
+markStyle();
 check('tip', tipOn, v => {  // the box with the price of the touched point can cover most of the chart on a phone
   tipOn = v; store('tip', v ? '1' : '0');
   if (!chart) return;
@@ -428,7 +428,7 @@ $('#cFile').onchange = async e => {
     }
     const a = r.rows[0][0] * 1000, z = (r.rows.at(-1)[0] + r.res) * 1000;
     await load();
-    tab = 'consumption'; markTab(tab); $('#preset').value = 'custom'; build();
+    tab = 'consumption'; markTab(tab); setPreset('custom'); build();
     await showRange(a, z);  // loads older prices first when the file reaches further back
     note(`Imported ${r.rows.length} readings of ${RES[r.res] || r.res / 3600 + ' h'}, ${dayFmt(a)} – ${dayFmt(z - 1)}` +
       (r.notes.length ? ` (${r.notes.join('; ')})` : '') + '.');
@@ -460,15 +460,44 @@ async function showRange(min, max) {
   }
   setView(min, max);
 }
-$('#preset').onchange = e => {
-  const v = e.target.value;
+let preset = 'default';  // the chosen period; moving or zooming the time makes it 'custom' (its dates are then shown)
+function showPeriod() {
+  if (!view) return;
+  $('#from').value = isoDate(view.min); $('#to').value = isoDate(view.max - 1);
+  $('#periodBtn').textContent = `${periodText(preset, view.min, view.max)} ▾`;
+  $('#periodBtn').classList.toggle('custom', preset === 'custom');
+  $$('#periodMenu [data-p]').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === preset));
+}
+function setPreset(v) { preset = v; showPeriod(); }
+const userView = (min, max) => { preset = 'custom'; setView(min, max); };
+
+// the menus of the toolbar: one open at a time; a tap outside or Esc closes it
+const closeMenus = keep => $$('[data-menu]').forEach(b => {
+  if (b.dataset.menu === keep) return;
+  $('#' + b.dataset.menu).hidden = true; b.setAttribute('aria-expanded', 'false');
+});
+$$('[data-menu]').forEach(b => b.onclick = () => {
+  const m = $('#' + b.dataset.menu);
+  closeMenus(b.dataset.menu); m.hidden = !m.hidden; b.setAttribute('aria-expanded', !m.hidden);
+  if (b.dataset.menu === 'periodMenu') $('#dates').hidden = preset !== 'custom';
+});
+document.addEventListener('click', e => { if (e.target.isConnected && !e.target.closest('[data-menu], .menu')) closeMenus(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
+$('#periodMenu').addEventListener('click', e => {
+  const v = e.target.closest('[data-p]')?.dataset.p;
+  if (!v) return;
+  setPreset(v);
+  if (v === 'custom') { $('#dates').hidden = false; return; }
+  closeMenus();
   if (v === 'default') { const d = defaultView(); showRange(d.min, d.max); }
-  else if (v !== 'custom') showRange(midnight(-+v), midnight(2));
-};
+  else showRange(midnight(-+v), midnight(2));
+});
+$('#styleMenu').addEventListener('click', e => { const v = e.target.closest('[data-s]')?.dataset.s; if (v) { closeMenus(); setStyle(v); } });
+$('#exportBtn').addEventListener('click', () => closeMenus());
 ['from', 'to'].forEach(id => $('#' + id).onchange = () => {
   const a = $('#from').value, b = $('#to').value;
   if (!a || !b) return;
-  $('#preset').value = 'custom';
+  setPreset('custom');
   const min = +new Date(a + 'T00:00'), max = +new Date(b + 'T00:00') + DAY;
   showRange(Math.min(min, max - DAY), Math.max(max, min + DAY));
 });
@@ -479,7 +508,7 @@ $$('[data-z]').forEach(b => b.onclick = () => {
   if (z === 'x+') zoomX(0.5); else if (z === 'x-') zoomX(2);
   else if (z === 'y+') { yZoom = Math.min(20, yZoom * 1.5); update(); }
   else if (z === 'y-') { yZoom = Math.max(1, yZoom / 1.5); if (yZoom < 1.01) yZoom = 1; update(); }
-  else { yZoom = 1; yPos = 0.5; if (tab === 'grid') GridView.zoom(-99); $('#preset').value = 'default'; const d = defaultView(); setView(d.min, d.max); }
+  else { yZoom = 1; yPos = 0.5; if (tab === 'grid') GridView.zoom(-99); preset = 'default'; const d = defaultView(); setView(d.min, d.max); }
 });
 
 // ---------------------------------------------------------------- data and chart
@@ -553,7 +582,7 @@ function setView(min, max) {
   view = { min, max: min + span };
   update();
 }
-const zoomTo = (span, c, r) => setView(c - r * span, c - r * span + span);
+const zoomTo = (span, c, r) => userView(c - r * span, c - r * span + span);
 const zoomX = (f, c = (view.min + view.max) / 2) => zoomTo((view.max - view.min) * f, c, (c - view.min) / (view.max - view.min));
 
 function series() {
@@ -749,7 +778,8 @@ const bands = {  // behind the bars: the night-tariff hours and the cheapest 3 h
     g.restore();
   },
 };
-const notes = {  // over the bars, at the top of the price panel: a summary of each day, and the label of the cheapest 3 h block
+const DAYS_ROW = 30;  // px above the price panel
+const notes = {  // a summary of each day above the price panel (no line crosses it), and the label of the cheapest 3 h block
   id: 'notes', afterDatasetsDraw(c) {
     const { left, right } = c.chartArea, x = c.scales.x, y = c.scales.y, g = c.ctx, la = lastActual();
     g.save(); g.textAlign = 'center'; g.textBaseline = 'top';
@@ -760,21 +790,22 @@ const notes = {  // over the bars, at the top of the price panel: a summary of e
       g.fillStyle = col; g.fillText(text, lx + w / 2, ty);
     };
     if (view.max - view.min <= 14 * DAY) {
-      g.font = '11px sans-serif';
       for (const d = new Date(view.min); +d < view.max; d.setDate(d.getDate() + 1)) {
         d.setHours(0, 0, 0, 0);
         const a = +d, b = new Date(a).setDate(d.getDate() + 1), x0 = Math.max(left, x.getPixelForValue(a)), x1 = Math.min(right, x.getPixelForValue(b)), w = x1 - x0;
-        if (w < 64) continue;
+        if (w < 44) continue;
         const pub = D.actual.filter(r => r[0] * 1000 >= a && r[0] * 1000 < b), rows = pub.length ? pub : D.forecast.filter(r => r[0] > la && r[0] * 1000 >= a && r[0] * 1000 < b);
         if (!rows.length) continue;
-        const v = rows.map(val), avg = v.reduce((s, z) => s + z, 0) / v.length, max = Math.max(...v), est = !pub.length ? 'est. ' : '';
-        const text = w >= 190 ? `${WD[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}. · ${est}avg ${fmt(avg)} · max ${fmt(max)}` : w >= 120 ? `${est}avg ${fmt(avg)} · max ${fmt(max)}` : `${est}avg ${fmt(avg)}`;
-        label(text, (x0 + x1) / 2, y.top + 3, css('--muted'), x0, x1);
+        const v = rows.map(val), avg = v.reduce((s, z) => s + z, 0) / v.length, max = Math.max(...v), est = !pub.length;
+        const name = w >= 70 ? `${WD[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.` : WD[d.getDay()];
+        const stats = w >= 150 ? `${est ? 'est. ' : ''}avg ${fmt(avg)} · max ${fmt(max)}` : w >= 70 ? `${est ? '≈ ' : 'avg '}${fmt(avg)}` : `${est ? '≈' : ''}${avg.toFixed(1)}`;
+        g.font = '700 11px sans-serif'; g.fillStyle = css('--fg'); g.fillText(name, (x0 + x1) / 2, y.top - DAYS_ROW + 2);
+        g.font = '11px sans-serif'; g.fillStyle = css('--muted'); g.fillText(stats, (x0 + x1) / 2, y.top - DAYS_ROW + 16);
       }
     }
     if (best3) {
       const x0 = x.getPixelForValue(best3.ts * 1000), x1 = x.getPixelForValue(best3.end * 1000);
-      if (x1 > left && x0 < right) { g.font = '600 11px sans-serif'; label(`cheapest 3 h · avg ${fmt(best3.avg)}`, (Math.max(x0, left) + Math.min(x1, right)) / 2, y.top + 21, limCol.lo); }
+      if (x1 > left && x0 < right) { g.font = '600 11px sans-serif'; label(`cheapest 3 h · avg ${fmt(best3.avg)}`, (Math.max(x0, left) + Math.min(x1, right)) / 2, y.top + 4, limCol.lo); }
     }
     g.restore();
   },
@@ -784,18 +815,19 @@ const notes = {  // over the bars, at the top of the price panel: a summary of e
 function readout(items) {
   const el = $('#readout');
   if (!chart || !isBars(sty())) return;
-  const nowMs = Date.now();
+  const nowMs = Date.now(), hovered = items?.find(i => i.dataset.kind === 'price');
+  const at = hovered ? hovered.raw.x / 1000 : null;
+  if (at !== hoverT) { hoverT = at; renderBreakdown(); }
   if (!items) items = pointsAt(chart, nowMs);
   const pr = items.find(i => i.dataset.kind === 'price');
-  if (!items.length || !pr) { el.innerHTML = '<div><span class="hint">Move over the bars, or drag a finger along them, to read a price.</span></div><div></div><div></div>'; el.title = ''; return; }
+  if (!items.length || !pr) { el.innerHTML = '<div><span class="hint">Move over the bars, or drag a finger along them, to read a price.</span></div><div></div>'; el.title = ''; return; }
   const t = pr.raw.x, end = t + Math.max(bucket, 900) * 1000, isNow = t <= nowMs && nowMs < end, c = limitColor(pr.raw);
   const kind = pr.dataset.borderDash ? 'estimate' : t > nowMs ? 'fixed' : 'published';
-  // three fixed lines (time, price, weather) sized for a phone: the box never changes its height; only the weather words at the end
-  // of line 3 can be cut off (with …) on the narrowest screens, the title of the box then has the whole text
+  // phone only (wider screens have the card): two fixed lines, so the chart does not jump; only the weather words at the end
+  // of line 2 can be cut off (with …) on the narrowest screens, the title of the box then has the whole text
   const d = new Date(t), day = `${WD[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear()}`;
-  let h = `<div><b>${isNow ? 'Now · ' : ''}${day} ${hm(t)}–${hm(end)}</b><span>${kind}</span></div>` +
-    `<div><span class="rp${c === limCol.hi ? ' hi' : c === limCol.lo ? ' lo' : ''}">${c === limCol.hi ? '▲ ' : c === limCol.lo ? '▼ ' : ''}${fmt(pr.raw.y)} c/kWh</span>` +
-    `<span>${bucket > 900 ? 'avg' : ''}${pr.raw.hi > pr.raw.lo ? ` · ${fmt(pr.raw.lo)}–${fmt(pr.raw.hi)}` : ''}</span></div><div>`;
+  let h = `<div><span class="rp${c === limCol.hi ? ' hi' : c === limCol.lo ? ' lo' : ''}">${c === limCol.hi ? '▲ ' : c === limCol.lo ? '▼ ' : ''}${fmt(pr.raw.y)} c/kWh</span>` +
+    `<b>${isNow ? 'Now · ' : ''}${day} ${hm(t)}</b></div><div><span>${bucket > 900 ? 'avg · ' : ''}${kind}</span>`;
   const wd = items.find(i => i.dataset.kind === 'wind'), tp = items.find(i => i.dataset.kind === 'temp');
   const w = showWx() ? WX.summarize(WX.between(D.wx, t / 1000, end / 1000), bucket >= 86400) : null;
   const near = [tp && `${tp.raw.y.toFixed(1)} °C`, w && `${Math.round(w.ms)} m/s`].filter(Boolean).join(' · ');
@@ -856,7 +888,7 @@ function tempColor(ctx) {  // red above 0 °C, blue below, switching exactly at 
 }
 const WX_STEPS = [0.25, 0.5, 1, 2, 3, 6, 12, 24, 48, 168];  // hours; then months, then years
 function wxIntervals(x) {  // the shortest step that leaves room for an icon: at 15 min each hourly icon repeats 4 times, longer steps combine hours
-  const px = (x.right - x.left) / (x.max - x.min), MIN = 34;
+  const px = (x.right - x.left) / (x.max - x.min), MIN = 40;
   const st = WX_STEPS.find(h => h * 36e5 * px >= MIN), unit = st ? '' : 30 * DAY * px >= MIN ? 'month' : 'year';
   const d = new Date(x.min);
   if (st && st < 1) d.setTime(Math.floor(x.min / (st * 36e5)) * st * 36e5);  // Finnish time is a whole number of hours from UTC
@@ -892,14 +924,13 @@ const weatherRow = {
     const key = `${x.min}|${x.max}|${D.wx.length}|${D.wx.at(-1).t}|${c.width}`;
     if (wxCache?.key !== key) wxCache = { key, list: wxIntervals(x) };
     g.save();
-    g.font = '11px sans-serif'; g.fillStyle = css('--muted'); g.textAlign = 'right'; g.textBaseline = 'middle';
-    g.fillText('m/s', left - 6, top + 38);
+    g.textBaseline = 'middle';
     g.beginPath(); g.rect(left - 4, top - 2, right - left + 8, WX_ROW); g.clip();
     g.font = '600 11px sans-serif'; g.textAlign = 'center';
     const fg = css('--fg');
     for (const { cx, s } of wxCache.list) {
       WX.draw(g, cx, top + 13, 26, s, PAL);
-      g.fillStyle = fg; g.fillText(String(Math.round(s.ms)), cx, top + 38);
+      g.fillStyle = fg; g.fillText(`${Math.round(s.ms)} m/s`, cx, top + 38);
     }
     g.restore();
   },
@@ -965,7 +996,7 @@ function build() {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false, normalized: true,
       layout: { padding: { bottom: showWx() ? WX_ROW : 0 } },
       interaction: { mode: bars ? 'step' : 'x', intersect: false }, elements: { point: { hitRadius: 4 } },
-      onClick: (evt, _, ch) => { sel = ch.scales.x.getValueForPixel(evt.x) / 1000; renderBreakdown(); ch.draw(); },
+      onClick: (evt, _, ch) => { pickPrice(ch.scales.x.getValueForPixel(evt.x) / 1000); ch.draw(); },
       onHover: bars ? (evt, _, ch) => readout(evt.type === 'mouseout' ? null : stepMode(ch, evt)) : undefined,
       scales: {
         x: { type: 'time', grid, afterBuildTicks: sc => { sc.ticks = makeTicks(sc.min, sc.max, sc.width || 600); },
@@ -981,7 +1012,7 @@ function build() {
           title: { display: !small, text: '°C', color: css('--fg') } },  // tick labels: blue at or below 0 °C, red above; the title in the text colour
       },
       plugins: {
-        legend: { labels: { color: css('--fg'), boxWidth: 12, font: { size: small ? 10 : 12 } } },
+        legend: { display: tab !== 'prices', labels: { color: css('--fg'), boxWidth: 12, font: { size: small ? 10 : 12 } } },
         tooltip: { enabled: !bars, events: tipEvents(), filter: (it, i, all) => all.findIndex(o => o.datasetIndex === it.datasetIndex) === i, callbacks: {
           title: it => it.length ? `${dayFmt(it[0].parsed.x)} ${hm(it[0].parsed.x)}` + (bucket > 900 ? `–${hm(it[0].parsed.x + bucket * 1000)}` : '') : '',
           label: c => `${c.dataset.label}: ${c.parsed.y == null ? '–' : c.parsed.y.toFixed(c.dataset.kind === 'wind' ? 0 : c.dataset.kind === 'temp' ? 1 : 2)}` +
@@ -1021,7 +1052,7 @@ function yRange() {
   if (!isFinite(lo)) return [0, 10];
   if (showThr()) for (const k of ['high', 'low']) if (S[k + '_on']) { lo = Math.min(lo, S[k]); hi = Math.max(hi, S[k]); }
   const pad = (hi - lo) * 0.08 || 1;
-  return [Math.min(0, lo - pad), hi + pad + (isBars(sty()) ? (hi - Math.min(0, lo)) * .14 : 0)];  // the bars: room for the day summaries on top
+  return [axisFloor(lo, pad), hi + pad + (isBars(sty()) ? (hi - Math.min(0, lo)) * .08 : 0)];  // the bars: room for the cheapest 3 h label
 }
 function averages() {  // time-weighted averages of the visible past, fixed-future and estimated prices
   if (tab === 'consumption') return [];  // the info line has the averages of the used electricity
@@ -1040,17 +1071,17 @@ function averages() {  // time-weighted averages of the visible past, fixed-futu
 function visible(rows) { const a = view.min / 1000, b = view.max / 1000; return rows.filter(r => r[0] >= a && r[0] < b); }
 
 function update() {
-  if (tab === 'grid' && view) { GridView.render(); $('#from').value = isoDate(view.min); $('#to').value = isoDate(view.max - 1); return; }
-  const st = sty(), bars = isBars(st), dates = () => { $('#from').value = isoDate(view.min); $('#to').value = isoDate(view.max - 1); };
+  if (tab === 'grid' && view) { GridView.render(); showPeriod(); renderBreakdown(); return; }
+  const st = sty(), bars = isBars(st);
   if (HTML_VIEWS.includes(st) && view) {  // C heatmap, D cheapest hours, F calendar
     bucket = st === 'calendar' ? 86400 : 3600; avgs = averages();
     $('#htmlview').innerHTML = st === 'heat' ? renderHeat() : Views[st]();
-    syncScroll(); info(); return dates();
+    syncScroll(); info(); renderBreakdown(); return showPeriod();
   }
   if (STAT_VIEWS.includes(st) && view) {  // E typical day, G price vs wind: the published hours of the period
     if (!chart) return;
     bucket = 3600; avgs = averages(); Views.updateChart(st, chart);
-    syncScroll(); info(); return dates();
+    syncScroll(); info(); renderBreakdown(); return showPeriod();
   }
   if (!chart || !view) return;
   const W = chart.chartArea?.width || 600, span = view.max - view.min;
@@ -1087,9 +1118,10 @@ function update() {
     tempLo = lo;  // the scale is stretched down so the curve stays above the wind panel, but nothing of it (labels, zero line) is drawn below the price panel
     Object.assign(chart.options.scales.y2, { min: chart.options.scales.y1.stack ? hi - (hi - lo) * 4 / 3 : lo, max: hi });
   }
+  chart.options.layout.padding.top = bars && span <= 14 * DAY ? DAYS_ROW : 0;  // room above the price panel for the day summaries
   chart.update('none');
-  syncScroll(); info(); readout();
-  dates();
+  syncScroll(); info(); readout(); renderBreakdown();
+  showPeriod();
 }
 
 function info() {
@@ -1140,7 +1172,7 @@ $('#hscroll').addEventListener('scroll', ({ target: h }) => {
   if (!userActive(h)) { if (Math.abs(h.scrollLeft - expectH) >= 2) h.scrollLeft = expectH; return; }
   const e = extent(), span = view.max - view.min, maxH = h.scrollWidth - h.clientWidth;
   const min = e.min + (maxH ? h.scrollLeft / maxH : 0) * (e.max - e.min - span);
-  setView(min, min + span);
+  userView(min, min + span);
 });
 $('#vscroll').addEventListener('scroll', ({ target: v }) => {
   if (!userActive(v)) { if (Math.abs(v.scrollTop - expectV) >= 2) v.scrollTop = expectV; return; }
@@ -1153,7 +1185,7 @@ const centerOf = clientX => chart.scales.x.getValueForPixel(clientX - cv.getBoun
 cv.addEventListener('wheel', e => {  // trackpad pinch arrives as ctrl+wheel (Chrome, Edge, Firefox)
   if (!panZoom()) return;
   if (e.ctrlKey) { e.preventDefault(); zoomX(Math.exp(e.deltaY * 0.01), centerOf(e.clientX)); }
-  else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); const d = pxToMs(e.deltaX); setView(view.min + d, view.max + d); }
+  else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); const d = pxToMs(e.deltaX); userView(view.min + d, view.max + d); }
 }, { passive: false });
 let g0 = null, t0 = null;  // Safari trackpad pinch uses gesture events
 cv.addEventListener('gesturestart', e => {
@@ -1177,7 +1209,7 @@ cv.addEventListener('touchmove', e => {
   if (t.length === 2 && t0.n === 2) { e.preventDefault(); zoomTo(t0.s * t0.d / tdist(t), t0.c, t0.r); }
   else if (t.length === 1 && t0.n === 1) {
     const dx = t[0].clientX - t0.x;
-    if (Math.abs(dx) > Math.abs(t[0].clientY - t0.y)) { const m = t0.min - pxToMs(dx); setView(m, m + t0.s); }
+    if (Math.abs(dx) > Math.abs(t[0].clientY - t0.y)) { const m = t0.min - pxToMs(dx); userView(m, m + t0.s); }
   }
 }, { passive: false });
 cv.addEventListener('touchend', e => { if (!e.touches.length) t0 = null; });
@@ -1213,15 +1245,61 @@ function breakdownHtml(t, isNow) {
     `<tr class="sum"><td>Total incl. VAT</td><td>${fmt(p.total)}</td></tr><tr class="muted"><td>Total excl. VAT</td><td>${fmt(exT)}</td></tr>` +
     `<tr class="muted trm"><td>Transmission cost (transfer + tax)</td><td>${fmt(p.transmission)}</td></tr></table>`;
 }
-function renderBreakdown() {  // the picked chart point (default: now)
-  if (!D) return;
-  $('#breakdown').innerHTML = `<h3>Price breakdown <small>c/kWh</small></h3>${breakdownHtml(sel ?? Date.now() / 1000, sel == null)}` +
-    '<p class="hint">Tap a bar, cell or row to change.</p>';
+// The Explore tab's price card: the price under the pointer, else the picked one, else now
+let hoverT = null;
+function spanOf(t) {  // [from, to] in seconds of the bar, cell or row that holds the time t
+  if (tab === 'grid') return GridView.span(t);
+  const st = sty(), step = HTML_VIEWS.includes(st) ? (st === 'calendar' ? 86400 : 3600) : Math.max(bucket || 900, 900);
+  const a = step === 900 ? Math.floor(t / 900) * 900 : bucketStart(Math.floor(t), step);
+  return [a, a + step];
 }
+function cardHtml(t) {  // t: seconds, or null for now
+  const [a, b] = t == null ? [Math.floor(Date.now() / 9e5) * 900, Math.floor(Date.now() / 9e5) * 900 + 900] : spanOf(t);
+  const la = lastActual(), inside = r => r[0] >= a && r[0] < b;
+  let rows = D.actual.filter(inside), est = false;
+  if (!rows.length) { rows = D.forecast.filter(r => r[0] > la && inside(r)); est = rows.length > 0; }
+  if (!rows.length) {  // a 15-min slot inside an hourly price
+    est = a >= la + 900;
+    const r = (est ? D.forecast : D.actual).filter(r => r[0] <= a).at(-1);
+    if (r && a - r[0] < 3600) rows = [[a, r[1]]];
+  }
+  if (!rows.length) return '<p class="hint">No price for this time.</p>';
+  const p = avgParts(S, rows), mean = f => rows.reduce((x, r) => x + f(r), 0) / rows.length;
+  const price = mean(val), parts = breakdownRows(S, p, mode, vat), pos = parts.reduce((x, r) => x + Math.max(0, r[1]), 0) || 1;
+  const now = Date.now() / 1000, kind = t == null ? 'Now' : est ? 'Estimate' : a > now ? 'Fixed, still to come' : 'Published';
+  const other = mode === 'spot' ? `total cost ${fmt(mean(r => priceValue(S, r[0], r[1], 'total', vat)))}`
+    : vat ? `${fmt(mean(r => priceValue(S, r[0], r[1], mode, false)))} excl. VAT` : `${fmt(mean(r => priceValue(S, r[0], r[1], mode, true)))} incl. VAT`;
+  const when = b - a <= 900 ? `${dayFmt(a * 1000)} ${hm(a * 1000)}` : b - a < 86400 ? `${dayFmt(a * 1000)} ${hm(a * 1000)}–${hm(b * 1000)}`
+    : b - a < 2 * 86400 ? dayFmt(a * 1000) : `${shortDate(a * 1000)} – ${shortDate(b * 1000 - 1)}`;
+  const alarm = mean(alarmVal), level = S.high_on && +alarm.toFixed(2) >= S.high ? 'hi' : S.low_on && +alarm.toFixed(2) <= S.low ? 'lo' : '';
+  const windRows = [D.wind_actual, D.wind].map(l => l.filter(r => r[0] >= a && r[0] < Math.max(b, a + 3600))).find(l => l.length);
+  const wind = windRows && (b - a < 3600 ? windRows[0][1] : windRows.reduce((x, r) => x + r[1], 0) / windRows.length);
+  const w = D.wx?.length ? WX.summarize(WX.between(D.wx, a, Math.max(b, a + 3600)), b - a >= 86400) : null;
+  const range = rows.length > 1 ? rows.map(val) : null;
+  return `<div class="bdc"><div class="head"><div class="when">${when}</div>` +
+    `<div class="total">${fmt(price)}<small>c/kWh</small></div><div class="ex">${kind}${range ? ' · average' : ''} · ${other}</div></div>` +
+    `<div class="stack" aria-hidden="true">${parts.filter(r => r[1] > 0).map(r => `<i class="${r[2]}" style="flex:${(r[1] / pos).toFixed(4)}"></i>`).join('')}</div>` +
+    `<div class="brows">${parts.map(([l, v, c]) => `<div><i class="dotk ${c}"></i><span>${l}</span><b>${fmt(v)}</b></div>`).join('')}</div>` +
+    `<div class="extra">${level ? `<b class="${level}">${level === 'hi' ? '▲ high price' : '▼ low price'}</b>` : ''}` +
+    `${range ? `<span>Range ${fmt(Math.min(...range))} – ${fmt(Math.max(...range))}</span>` : ''}` +
+    `${wind != null ? `<span>Wind ${Math.round(wind).toLocaleString('en-GB')} MW</span>` : ''}` +
+    `${w ? `<span>${w.temp.toFixed(1)} °C · ${Math.round(w.ms)} m/s · ${WX.describe(w)}</span>` : ''}</div></div>`;
+}
+function renderBreakdown() {
+  if (!D) return;
+  const t = hoverT ?? sel;
+  $('#breakdown').innerHTML = cardHtml(t) + (sel != null && hoverT == null ? '<button type="button" class="linkbtn" id="bdNow">Back to now</button>' : '');
+}
+function pickPrice(t) {  // a tapped bar, cell or row; a phone has no room for the card, so it slides up as a sheet
+  sel = t; renderBreakdown();
+  if (innerWidth < 600 && tab !== 'consumption') Home.sheet('Price breakdown', cardHtml(t));
+}
+$('#breakdown').addEventListener('click', e => { if (e.target.id === 'bdNow') { sel = null; renderBreakdown(); chart?.draw(); } });
 function status() {
   if (!D) return;
   const la = lastActual();
-  $('#status').textContent = `Published prices until ${la ? new Date(la * 1000).toLocaleString('fi-FI') : '–'}` +
+  const end = (la + 900) * 1000;
+  $('#status').textContent = `Published prices until ${la ? `${dayFmt(end)} ${hm(end)}` : '–'}` +
     ` · Fingrid ${D.fingrid ? 'on' : 'off'}` + (D.errors?.length ? ' · ⚠ ' + D.errors.join(' · ') : '');
   $('#sideStatus').textContent = la ? `Prices published until ${WD[new Date(la * 1000).getDay()]} ${hm(la * 1000)}` : '';
 }
