@@ -208,3 +208,23 @@ def test_history_backfill_follows_the_sahkotin_redirect(monkeypatch):
     assert asyncio.run(run()) == 1
     assert len(calls) == 2
     assert main.db.execute("SELECT spot FROM prices WHERE ts=?", (main.ts_of("2026-11-01T10:00:00.000Z"),)).fetchone()[0] == 4.2
+
+
+def test_whatsapp_lists_only_the_cheapest_and_most_expensive_hours_email_lists_all():
+    a = int(datetime(2026, 12, 16, 0, 0, tzinfo=main.TZ).timestamp())
+    spot = [9, 11, 10, 9.5, 10, 10, 12, 13, 12, 13, 14, 15, 17, 15, 13, 12, 12, 12, 13, 13, 14, 13, 14, 14]
+    rows = [(a + 3600 * i, v / main.VAT_FEED) for i, v in enumerate(spot)]
+    m = main.compose({**main.DEFAULTS, "alarm_basis": "spot", "alarm_vat": True, "high_on": False, "low_on": False}, rows, a, a + 86400)
+    wa = m["wa"]
+    assert "*Cheapest hours*\n00:00  9.00\n03:00  9.50\n02:00  10.00" in wa
+    assert "*Most expensive hours*\n12:00  17.00\n11:00  15.00\n13:00  15.00" in wa
+    assert "Hourly prices" not in wa and "07:00" not in wa
+    assert "Hourly prices" in m["text"] and "07:00  13.00" in m["text"] and "Cheapest hours" not in m["text"]
+    assert main.wa_len(wa) < main.WA_CHUNK and len(main.wa_parts(wa)) == 1
+
+
+def test_whatsapp_hours_name_the_day_when_the_period_has_two_days():
+    a = int(datetime(2026, 12, 16, 0, 0, tzinfo=main.TZ).timestamp())
+    rows = [(a + 3600 * i, 10.0 + i) for i in range(48)]
+    wa = main.compose({**main.DEFAULTS}, rows, a, a + 2 * 86400)["wa"]
+    assert "*Cheapest hours*\nWed 16.12. 00:00  " in wa and "*Most expensive hours*\nThu 17.12. 23:00  " in wa
