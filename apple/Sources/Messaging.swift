@@ -146,6 +146,18 @@ enum Msg {
     /// The message for the prices a..b: summary, one line per period at or beyond a limit, a key, and the hourly prices
     /// with those hours marked. nil without prices. est: forecast rows listed as estimates for b..estEnd.
     /// `to` replaces b in the summary's "to" (23:59 for a whole day).
+    /// The short WhatsApp list (CallMeBot's free messages are few and long texts use several): the 3 cheapest and the 3 most expensive
+    /// hours instead of every hour; the day is added to the time when the period has more than one day. Mirrors the server's wa_extremes().
+    private static func waExtremes(_ hours: [Hour]) -> [[Line]] {
+        let k = min(3, hours.count / 2)
+        if k == 0 { return [] }
+        let multi = dayName(hours[0].t) != dayName(hours[hours.count - 1].t)
+        func row(_ h: Hour) -> Line { Line(k: "row", t: "\(multi ? daystamp(h.t) : hm(h.t))  \(f2(h.p))") }
+        let cheap = hours.sorted { $0.p != $1.p ? $0.p < $1.p : $0.t < $1.t }.prefix(k)
+        let dear = hours.sorted { $0.p != $1.p ? $0.p > $1.p : $0.t < $1.t }.prefix(k)
+        return [[Line(k: "head", t: "Cheapest hours")] + cheap.map(row), [Line(k: "head", t: "Most expensive hours")] + dear.map(row)]
+    }
+
     static func compose(_ c: MsgContext, rows: [Slot], a: Double, b: Double, test: Bool = false, note: String = "",
                         est: [Slot] = [], estEnd: Double? = nil, to: Double? = nil) -> Composed? {
         var hours = hourly(c, rows, a, b)
@@ -214,13 +226,12 @@ enum Msg {
                 list.append(Line(k: "row", t: "\(hm(h.t))  ~\(f2(h.p))"))
             }
         }
+        let waSections = sections + waExtremes(hours)   // WhatsApp: the extremes, email: every hour
         sections.append(list)
-        let bold: Set<String> = ["title", "alert_high", "alert_low", "row_high", "row_low"]
+        let bold: Set<String> = ["title", "head", "alert_high", "alert_low", "row_high", "row_low"]
         var wa: [String] = [], text: [String] = []
-        for sec in sections {
-            wa.append(sec.map { bold.contains($0.k) && !$0.t.isEmpty ? "*\($0.t)*" : $0.t }.joined(separator: "\n"))
-            text.append(sec.map { $0.t }.joined(separator: "\n"))
-        }
+        for sec in waSections { wa.append(sec.map { bold.contains($0.k) && !$0.t.isEmpty ? "*\($0.t)*" : $0.t }.joined(separator: "\n")) }
+        for sec in sections { text.append(sec.map { $0.t }.joined(separator: "\n")) }
         return Composed(subject: (test ? "[TEST] " : "") + "Electricity prices \(dayName(a))" + (spans.isEmpty ? "" : " · price alert"),
                         wa: wa.joined(separator: "\n\n"), text: text.joined(separator: "\n\n"), alert: !spans.isEmpty)
     }

@@ -111,16 +111,27 @@ final class MessagingTests: XCTestCase {
         XCTAssertTrue(m.subject.hasSuffix("· price alert"))
         XCTAssertTrue(m.text.contains("08:00  30.00 ⬆️ +10.00") && m.text.contains("09:00  30.00 ⬆️ +10.00"))
         XCTAssertTrue(m.text.contains("Above 20 c/kWh: Tue 10.11. 08:00–10:00 (2 h), highest 30.00"))
-        XCTAssertTrue(m.wa.contains("*08:00  30.00 ⬆️ +10.00*"))
+        XCTAssertTrue(m.wa.contains("*Above 20 c/kWh: Tue 10.11. 08:00–10:00 (2 h)"))   // WhatsApp: the limit line, not every hour
+        XCTAssertFalse(m.wa.contains("08:00  30.00 ⬆️"))
     }
 
-    func testWhatsAppPartsAreShortAndKeepEveryRow() {
-        let rows = slots("2026-11-09T22:00:00Z", "2026-11-11T21:45:00Z", 7)
+    func testWhatsAppHasTheCheapestAndMostExpensiveHoursInOnePartAndEmailEveryHour() {
+        var rows = slots("2026-11-09T22:00:00Z", "2026-11-11T21:45:00Z", 7)
+        for i in rows.indices where rows[i].t >= ts("2026-11-10T09:00:00Z") && rows[i].t < ts("2026-11-10T10:00:00Z") { rows[i].v = 3 }
         let m = Msg.compose(ctx, rows: rows, a: ts("2026-11-09T22:00:00Z"), b: ts("2026-11-11T22:00:00Z"))!
-        let parts = Msg.waParts(m.wa)
+        XCTAssertEqual(Msg.waParts(m.wa).count, 1)
+        XCTAssertTrue(m.wa.contains("*Cheapest hours*\nTue 10.11. 11:00  3.00\n"))   // two days: the day is in front of the time
+        XCTAssertTrue(m.wa.contains("*Most expensive hours*\n"))
+        XCTAssertFalse(m.wa.contains("Hourly prices"))
+        XCTAssertTrue(m.text.contains("Hourly prices") && m.text.contains("Wed 11.11.") && !m.text.contains("Cheapest hours"))
+    }
+
+    func testLongWhatsAppTextIsSplitInShortPartsAndKeepsEveryLine() {
+        let text = (0..<200).map { "line \($0) with some more text" }.joined(separator: "\n")
+        let parts = Msg.waParts(text)
         XCTAssertGreaterThan(parts.count, 1)
         XCTAssertTrue(parts.allSatisfy { Msg.waLen($0) <= Msg.waChunk })
-        XCTAssertEqual(parts.joined(separator: "\n").components(separatedBy: "7.00").count, m.wa.components(separatedBy: "7.00").count)
+        XCTAssertEqual(parts.joined(separator: "\n"), text)
     }
 
     func testSendTimesAreValidAndDistinct() {
