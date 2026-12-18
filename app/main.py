@@ -394,6 +394,12 @@ def skipped(v):  # nothing was sent because that channel is not set up: not an e
     return str(v).startswith("skipped")
 
 
+def callmebot_reason(page):
+    """What CallMeBot answered, without the number and message it echoes first: the reason comes after them."""
+    said = [p for p in re.split(r"<p\b[^>]*>", page) if not p.startswith(("Message to:", "Text to send:"))]
+    return " ".join(re.sub(r"<[^>]+>", " ", " ".join(said)).split())[:200]
+
+
 def can_send(s):
     """True when a scheduled message has anybody to go to: WhatsApp switched on and a recipient with a phone number + API key, or
     Email switched on, an email server and a recipient with an address. Without any, the scheduler sends nothing and logs nothing."""
@@ -421,8 +427,9 @@ async def notify(c, s, m, force=None):
                             await asyncio.sleep(3)
                         res = await c.get("https://api.callmebot.com/whatsapp.php",
                                           params={"phone": r["phone"], "text": part, "apikey": r["apikey"]})
-                        if not (res.status_code == 200 and "error" not in res.text.lower()):
-                            raise RuntimeError(f"{res.status_code} {res.text[:120]}")
+                        said = res.text.lower()  # a used-up quota says "Message not sent", without the word "error"
+                        if res.status_code != 200 or "error" in said or "message not sent" in said:
+                            raise RuntimeError(f"{res.status_code} {callmebot_reason(res.text)}")
                     out[f"{who} WhatsApp"] = "sent"
                 except Exception as e:
                     out[f"{who} WhatsApp"] = f"failed: {e}"

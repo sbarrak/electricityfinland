@@ -210,6 +210,31 @@ def test_history_backfill_follows_the_sahkotin_redirect(monkeypatch):
     assert main.db.execute("SELECT spot FROM prices WHERE ts=?", (main.ts_of("2026-11-01T10:00:00.000Z"),)).fetchone()[0] == 4.2
 
 
+def test_a_failed_whatsapp_shows_callmebots_reason_not_the_echoed_message():
+    reply = ("<p>Message to: +358401234567<p>Text to send: " + "01:00 5.00\n" * 40 +
+             '<p style="color:red"><b>APIKey is invalid.</b> Please create a new one.')
+
+    class Client:
+        async def get(self, url, params):
+            return type("R", (), {"status_code": 203, "text": reply})()
+
+    s = {**main.DEFAULTS, "recipients": [{"name": "Me", "phone": "+358401234567", "apikey": "1", "email": ""}]}
+    out = asyncio.run(main.notify(Client(), s, {"subject": "x", "wa": "x", "text": "x"}, force="whatsapp"))
+    assert out["Me WhatsApp"] == "failed: 203 APIKey is invalid. Please create a new one."
+
+
+def test_a_refused_message_is_not_sent_even_when_the_status_is_200():
+    reply = "<p>Message to: +358000000000<p>Text to send: x<p>You have 0 messages left.<p>Message not sent"
+
+    class Client:
+        async def get(self, url, params):
+            return type("R", (), {"status_code": 200, "text": reply})()
+
+    s = {**main.DEFAULTS, "recipients": [{"name": "Me", "phone": "+358000000000", "apikey": "1", "email": ""}]}
+    out = asyncio.run(main.notify(Client(), s, {"subject": "x", "wa": "x", "text": "x"}, force="whatsapp"))
+    assert out["Me WhatsApp"] == "failed: 200 You have 0 messages left. Message not sent"
+
+
 def test_whatsapp_lists_only_the_cheapest_and_most_expensive_hours_email_lists_all():
     a = int(datetime(2026, 12, 16, 0, 0, tzinfo=main.TZ).timestamp())
     spot = [9, 11, 10, 9.5, 10, 10, 12, 13, 12, 13, 14, 15, 17, 15, 13, 12, 12, 12, 13, 13, 14, 13, 14, 14]
