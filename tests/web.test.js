@@ -2,8 +2,8 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const web = f => fs.readFileSync(path.join(__dirname, '..', 'web', f), 'utf8');
 const ctx = vm.createContext({ Intl, Math, Date, Number, String, Map, Object, Array, Set });
-vm.runInContext(web('costs.js') + '\n;this.priceParts = priceParts; this.priceValue = priceValue; this.finHour = finHour;', ctx);
-const { priceParts, priceValue, finHour } = ctx;
+vm.runInContext(web('costs.js') + '\n;this.priceParts = priceParts; this.priceValue = priceValue; this.finHour = finHour; this.composeMessage = composeMessage;', ctx);
+const { priceParts, priceValue, finHour, composeMessage } = ctx;
 const S = { vat: 25.5, margin: 0.6, other: 0, transfer_day: 3, transfer_night: 1, tax: 0, night_start: 22, night_end: 7,
   monthly_provider: 0, monthly_transfer: 0, monthly_kwh: 0, spread_monthly: false };
 const at = (iso) => Date.parse(iso) / 1000;
@@ -88,7 +88,7 @@ test('temperature gradient never gets a NaN colour stop (Safari: "The provided v
 
 test('changed page files have a new cache-busting version', () => {
   const h = web('index.html');
-  assert.match(h, /costs\.js\?v=16/); assert.match(h, /app\.js\?v=35/); assert.match(h, /home\.js\?v=4/); assert.match(h, /style\.css\?v=22/); assert.match(h, /layout\.css\?v=4/);
+  assert.match(h, /costs\.js\?v=17/); assert.match(h, /app\.js\?v=35/); assert.match(h, /home\.js\?v=4/); assert.match(h, /style\.css\?v=22/); assert.match(h, /layout\.css\?v=4/);
   assert.match(h, /grid\.js\?v=3/); assert.match(h, /views\.js\?v=2/);
 });
 
@@ -152,4 +152,16 @@ test('breakdown rows add up to the price the chart shows (Spot / Total cost, wit
   const t = at('2026-11-10T12:00:00+02:00'), p = priceParts(S, t, 2);
   for (const kind of ['spot', 'total']) for (const v of [true, false])
     near(ctx.breakdownRows(S, p, kind, v).reduce((a, r) => a + r[1], 0), priceValue(S, t, 2, kind, v));
+});
+
+test('WhatsApp message lists the 3 cheapest and most expensive hours, the email every hour (same as the server)', () => {
+  const a = at('2026-12-16T00:00:00+02:00'), spot = [9, 11, 10, 9.5, 10, 10, 12, 13, 12, 13, 14, 15, 17, 15, 13, 12, 12, 12, 13, 13, 14, 13, 14, 14];
+  const rows = spot.map((v, i) => [a + 3600 * i, v / 1.255]);
+  const s = { ...S, alarm_basis: 'spot', alarm_vat: true, high_on: false, low_on: false, high: 20, low: 2, summary_on: true,
+    msg_summary: 'Electricity prices {from} – {to}\nAverage {avg}', msg_high: '', msg_low: '' };
+  const m = composeMessage(s, rows, a, a + 86400);
+  assert.ok(m.wa.includes('*Cheapest hours*\n00:00  9.00\n03:00  9.50\n02:00  10.00'), m.wa);
+  assert.ok(m.wa.includes('*Most expensive hours*\n12:00  17.00\n11:00  15.00\n13:00  15.00'), m.wa);
+  assert.ok(!m.wa.includes('Hourly prices') && !m.wa.includes('07:00'));
+  assert.ok(m.text.includes('Hourly prices') && m.text.includes('07:00  13.00') && !m.text.includes('Cheapest hours'));
 });
