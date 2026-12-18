@@ -111,7 +111,7 @@ final class MessagingTests: XCTestCase {
         XCTAssertTrue(m.subject.hasSuffix("· price alert"))
         XCTAssertTrue(m.text.contains("08:00  30.00 ⬆️ +10.00") && m.text.contains("09:00  30.00 ⬆️ +10.00"))
         XCTAssertTrue(m.text.contains("Above 20 c/kWh: Tue 10.11. 08:00–10:00 (2 h), highest 30.00"))
-        XCTAssertTrue(m.wa.contains("*Above 20 c/kWh: Tue 10.11. 08:00–10:00 (2 h)"))   // WhatsApp: the limit line, not every hour
+        XCTAssertTrue(m.wa.contains("*⬆️ Above 20 c/kWh: Tue 10.11. 08:00–10:00 (2 h)"))   // WhatsApp: the limit line, not every hour
         XCTAssertFalse(m.wa.contains("08:00  30.00 ⬆️"))
     }
 
